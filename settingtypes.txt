@@ -1,0 +1,243 @@
+# World geography settings are copied into <world>/geoform.conf the
+# first time a world starts; edit that file (before first start) to change
+# them for one world.
+
+[Grid]
+# Grid size in cells. Map width in nodes = grid size * blocksize.
+# The default 2062 x 30 = 61860 nodes covers the whole Luanti world
+# (-30927 to +30927). For a smaller, more detailed world use e.g.
+# 1000 x 15 (15 km, a few seconds to pregenerate).
+geoform_grid_x_size (Grid X size) int 2062 50 4200
+geoform_grid_z_size (Grid Z size) int 2062 50 4200
+# Nodes per grid cell. Smaller = more detailed rivers and valleys, but
+# pregeneration time and memory grow with the square of grid size.
+geoform_blocksize (Block size) int 30 4 64
+# Put the map centre at 0,0.
+geoform_center (Center the map) bool true
+geoform_vertical_scale (Vertical scale) float 1.0 0.25 4.0
+# Height of mountains and volcanoes (1.0 = full tectonic relief).
+geoform_relief_scale (Mountain scale) float 0.5 0.1 2.0
+
+[Plate tectonics]
+geoform_plates (Number of plates) int 40 2 128
+# Share of plates that carry continental crust.
+geoform_continental_fraction (Continental fraction) float 0.45 0.0 1.0
+
+# Timeline worlds: the world seed is the plate time. Seed 0 = one
+# supercontinent; it rifts and drifts apart (fully apart at 1000), the
+# pieces close in again and collide into a new supercontinent (2000),
+# which breaks up along new lines, and so on, one cycle per 2000 seeds.
+# Everything else comes from the planet number, so all worlds are one
+# planet at different times. Off in worlds made before this setting
+# existed (they keep their seed-based terrain).
+geoform_timeline (Seed is the plate time) bool true
+
+# The planet: its supercontinent, where it splits, its climate, rivers,
+# caves and crags. Worlds with the same planet and seed are identical.
+geoform_planet (Planet) int 0 0 2147483647
+
+# Plate time, in thousands of seeds: 0 = one supercontinent; after that
+# the continents drift, collide and rift again, simulated step by step.
+# -1 = from the world seed (seed / 1000; huge seeds wrap at 2000).
+geoform_plate_age (Plate time) float -1 -1 2000
+
+# Layout of the land. "history": the supercontinent cycle, following
+# the plate time (the default). "continents":
+# a few large continents placed apart, with islands offshore. "scattered":
+# land spread over the map (the layout of the oldest worlds).
+geoform_continent_layout (Continent layout) enum history history,continents,scattered
+
+# Number of large continents (pieces the supercontinent breaks into). 0
+# picks it from the planet (or the seed, without the timeline).
+geoform_continents (Continents) int 0 0 6
+
+# Number of continental islands around the continents, as a multiple
+# of the default (about 9). Volcanic islands form on top of these.
+geoform_islands (Islands) float 1.0 0.0 4.0
+
+# Tall peaks only stand among other tall ground: a summit is held to a
+# height above the broad surrounding land (and summits level off near
+# just under max_height). Off in worlds made before this setting existed.
+geoform_peak_cap (Peaks among tall ground) bool true
+
+# Largest lake surface in km2 (one grid cell is 30x30 nodes). Bigger lakes
+# are partly drained by cutting their outlet down, or partly filled with
+# sediment where they are too deep for that. 0 = no limit (the default in
+# worlds made before this setting existed).
+geoform_lake_max_area (Largest lake, km2) float 3.0 0.0 1000.0
+
+# Large rivers meet the sea in an estuary: the sea floods the low end of
+# the valley, widening towards the coast.
+geoform_estuaries (Estuaries) bool true
+
+# A stream system must drain at least this catchment (m2) to reach the
+# sea as a river; smaller coastal streams are left out, so coasts get
+# fewer, larger rivers. 0 = keep them all.
+geoform_coastal_river_min (Smallest river reaching the sea, m2) float 40000 0 10000000
+
+# Glacial erosion: above the snowline glaciers wear summits down, so
+# mountains in cold regions are lower and in warm regions taller.
+geoform_glacial_erosion (Glacial erosion) bool true
+
+# Landslides: no slope stays steeper than the rock allows (50 degrees at
+# grid scale); the excess slides away.
+geoform_landslides (Landslides) bool true
+
+# Lakes over time: the outlet river cuts down (more for bigger rivers) and
+# the rivers feeding a lake build deltas into it, so small lakes with big
+# rivers fill in and large deep basins survive.
+geoform_lake_sediment (Lake sediment and outlets) bool true
+
+# Fit the whole ocean depth into max_depth (deep floor compressed, shallow
+# seas kept) instead of flattening everything below 60 nodes.
+geoform_ocean_compress (Compress ocean depth) bool true
+
+# Jagged crags on high ground: knife-edge ridges and spires, up to about
+# 70 nodes tall at 1.0. In timeline worlds they follow the tectonics:
+# young ranges still being raised at plate boundaries, carved by glaciers
+# near and above the snowline; old worn-down ranges stay rounded.
+# 0 = none (the default in worlds made before this setting existed).
+geoform_crags (Crags) float 1.0 0.0 3.0
+
+# Highest ground (y). Summits level off smoothly just below it, crags
+# included. 0 = no limit (the default in worlds made before this setting
+# existed).
+geoform_max_height (Highest ground) int 600 0 30000
+
+# Faster pregeneration: rivers end at the open ocean instead of being
+# traced along the sea floor, and isostasy is worked out on a coarser
+# grid. The land is statistically the same. Off in worlds made before
+# this setting existed, so a rebuilt grid matches the old one.
+geoform_fast_pregen (Fast pregeneration) bool true
+
+# Deepest sea floor, in nodes below y = 0. The sea floor levels off
+# smoothly towards it. 0 = no limit (the default in worlds made before
+# this setting existed; 100 in the first timeline worlds).
+geoform_max_depth (Deepest sea floor) int 200 0 30000
+
+# Mantle plumes that leave chains of volcanic islands.
+geoform_hotspots (Hotspots) int 12 0 64
+
+[Landforms]
+# More (positive) or fewer (negative) flat plains in stable continental
+# interiors.
+geoform_plains (Plains amount) float 0.0 -0.5 0.5
+# More or fewer regions of low rounded hills, worn down from ancient
+# mountain ranges.
+geoform_relict_hills (Old hill country amount) float 0.0 -0.5 0.5
+# In dry climates small streams are dry washes. Some of them, where they
+# cross uplands, are cut into narrow, deep slot canyons.
+geoform_slot_canyons (Slot canyons) bool true
+# Share of dry streams that become slot canyons.
+geoform_slot_canyon_share (Slot canyon share) float 0.5 0.0 1.0
+# Irregular lake shores: bays, points and small islands instead of round
+# lakes. Off = the plain contour of the ground at the lake's level.
+geoform_lake_shores (Irregular lake shores) bool true
+# Waterfalls: where a creek meets much lower water, it either cuts a gully
+# down to it or (in some areas) cuts a gorge back into the land with a
+# waterfall at its head. Off = gullies only.
+geoform_waterfalls (Waterfalls) bool true
+# Share of areas where creeks form gorges and waterfalls instead of gullies.
+geoform_waterfall_share (Waterfall share) float 0.45 0.0 1.0
+# How many large rivers have cut a deep canyon (20-60 nodes) with a big
+# waterfall at its head. 1.0 = about one per 40 km², 0 = none. Takes effect
+# for new worlds.
+geoform_canyons (Canyons) float 1.0 0.0 4.0
+# Dark rock (or obsidian) lava-flow tongues on active volcanoes.
+geoform_lava_flows (Lava flows) bool false
+
+[Climate]
+# Rainfall, rain shadows and temperature computed from the terrain. They
+# drive biomes and river sizes. Off = the game's heat/humidity noise.
+geoform_climate (Climate model) bool true
+# Compass direction the prevailing wind comes from (0 = north, 90 = east,
+# 180 = south, 270 = west). -1 = random per world.
+geoform_wind_direction (Wind direction) int -1 -1 359
+# Average biome heat at sea level (Minetest Game biomes use 0-100).
+geoform_heat_mean (Mean heat) float 50 0 100
+# Heat difference between the warmest and coldest latitudes (equator to
+# poles, or south to north edge in older worlds).
+geoform_heat_gradient (Equator-to-pole heat difference) float 80 0 120
+
+# Both poles cold: the map spans pole to pole, warmest along the middle
+# (the equator) and colder towards both the north and south edges. Off in
+# worlds made before this setting existed (cold north, hot south).
+geoform_polar_climate (Cold at both poles) bool true
+# Share of the game's heat/humidity noise kept as local variation.
+geoform_climate_local_variation (Local climate variation) float 0.15 0 1
+
+[Erosion]
+geoform_river_erosion_coef (River erosion coefficient) float 0.5 0.0 10.0
+geoform_river_erosion_power (River erosion power) float 0.4 0.0 1.0
+geoform_diffusive_erosion (Hillslope diffusion) float 0.5 0.0 10.0
+# Lithosphere rigidity, in grid cells.
+geoform_compensation_radius (Isostatic compensation radius) float 50 1 500
+geoform_evol_time (Evolution time) float 10 0 100
+geoform_evol_time_step (Evolution time step) float 1 0.1 10
+
+[Rivers]
+# Catchment area (nodes²) where a stream starts. Lower = more tributaries.
+geoform_min_catchment (Minimal catchment area) float 1200 100 1000000
+geoform_river_widening_power (River widening power) float 0.5 0.0 1.0
+geoform_riverbed_slope (Riverbed slope) float 0.4 0.0 2.0
+# Horizontal noise distortion, in grid cells.
+geoform_distort (Distortion) float 0.45 0.0 2.0
+
+[Map generation]
+geoform_caves (Caves) bool true
+# Size of the large caves, which open up from 20 nodes below the surface.
+geoform_cave_threshold (Cave threshold) float 0.012 0.0 0.1
+# Size of the small tunnels in the top ~100 nodes. Caves and tunnels always
+# keep a layer of rock between them and rivers, lakes and the sea.
+geoform_tunnel_threshold (Tunnel threshold) float 0.004 0.0 0.05
+# Overhangs, ledges and undercuts on cliffs and steep slopes.
+geoform_overhangs (Overhangs) bool true
+# How far (nodes) cliff faces can lean out or be undercut. Higher values
+# give bigger overhangs, cost a little more and can leave small mushroom
+# caps on sharp peaks.
+geoform_overhang_depth (Overhang depth) float 7 1 12
+geoform_altitude_chill (Altitude chill per node) float 0.06 0.0 0.5
+geoform_cliff_slope (Cliff slope) float 1.4 0.3 10
+geoform_decorations (Decorations) bool true
+geoform_profile (Log timing) bool false
+
+# Seas trapped between colliding continents become closed basins, which
+# may lie below sea level; lakes in dry country shrink to salt lakes or dry
+# out, keeping only as much water as their rivers bring in.
+# (Off in worlds made before this existed.)
+geoform_basins (Closed basins and salt lakes) bool true
+
+# Evaporation from lakes, in units of average rainfall per cell of lake.
+# Higher: more lakes in dry country shrink or dry out.
+geoform_lake_evaporation (Lake evaporation) float 3.0 0.0 20.0
+
+# Some active volcanoes have lava running down the creek beds on their
+# upper flanks (with a dry stretch below, before the water comes back).
+# (Off in worlds made before this existed.)
+geoform_lava_creeks (Lava creeks on volcanoes) bool true
+
+# Mountain climate scaled to the world's heights: with the tallest summits
+# (600) as Everest, biomes cool geoform_alpine_chill per node
+# instead of geoform_altitude_chill. Snowline near 290 on the
+# equator, near 150 on temperate mountains; above 400 it is snow, ice or
+# bare rock anywhere. (Off in worlds made before this existed.)
+geoform_alpine_snow (Realistic mountain climate) bool true
+
+# Biome heat lost per node of height with alpine_snow (about 6.5 C per km
+# when a node is about 15 m).
+geoform_alpine_chill (Mountain lapse rate) float 0.24 0.0 1.0
+
+# Shallow pools in streams (left by rounding where a wide river's level
+# steps down) fill up to their sill instead of being drained by lowering
+# the water around them, so rivers stay flat across to their banks.
+# (Off in worlds made before this existed.)
+geoform_flat_rivers (Flat river surfaces) bool true
+
+# The wind always blows from the west, towards the east (wind_direction is
+# not used). North
+# of the equator (Z > 0) moisture also comes from the south-west, south of
+# it from the north-west, so coasts facing those ways get rain too.
+# Towards the poles moisture also comes from the polar seas (from the north
+# in the north, from the south in the south), more the closer to the pole.
+# (Off in worlds made before this existed.)
+geoform_westerlies (Westerly winds) bool true

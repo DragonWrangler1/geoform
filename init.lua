@@ -1,0 +1,370 @@
+-- geoform: plate tectonics + river erosion map generator.
+-- By DragonWrangler1. Based on mapgen_rivers by Gaël de Sailly (LGPLv3);
+-- see README.md.
+
+geoform = {}
+tectonic_rivers = geoform -- (the mod's old name)
+local modpath = core.get_modpath(core.get_current_modname())
+geoform.modpath = modpath
+core.ipc_set("geoform:modpath", modpath)
+local CONF = dofile(modpath .. "/conf.lua")
+local worldpath = core.get_worldpath()
+-- World files: geoform/ (the grid) and geoform.conf (the settings
+-- snapshot). Worlds made before the mod was renamed have them as
+-- tectonic_rivers/ and tectonic_rivers.conf; those keep being used.
+local function world_file(new, old)
+	local f = io.open(worldpath .. "/" .. old .. (old:sub(-1) == "/" and "meta.json" or ""), "r")
+	local fn = io.open(worldpath .. "/" .. new .. (new:sub(-1) == "/" and "meta.json" or ""), "r")
+	if fn then fn:close() end
+	if f then f:close() end
+	if f and not fn then return worldpath .. "/" .. old end
+	return worldpath .. "/" .. new
+end
+local datapath = world_file("geoform/", "tectonic_rivers/")
+
+if core.get_mapgen_setting("mg_name") ~= "singlenode" then
+	core.set_mapgen_setting("mg_name", "singlenode", true)
+	core.log("warning", "[geoform] Mapgen set to singlenode")
+end
+
+----------------------------------------------------------------------------
+-- Settings: global defaults, snapshotted per world on first use so that
+-- changing them later cannot alter an existing world's geography.
+----------------------------------------------------------------------------
+
+local wconf = Settings(world_file("geoform.conf", "tectonic_rivers.conf"))
+-- `frozen`: the world is older than this setting, so it keeps `default`
+-- (the old behaviour) whatever minetest.conf says; otherwise a value set in
+-- minetest.conf (e.g. from the settings menu) would change an old world.
+local function setting(name, default, frozen)
+	local v = wconf:get(name)
+	if v == nil then
+		if not frozen then v = CONF.get(name) end
+		if v == nil then v = tostring(default) end
+		wconf:set(name, v)
+	end
+	if type(default) == "number" then return tonumber(v) or default end
+	if type(default) == "boolean" then return v == "true" end
+	return v
+end
+
+-- Worlds made before the supercontinent layout keep the old one.
+local older_world = wconf:get("grid_x_size") ~= nil and wconf:get("continent_layout") == nil
+-- Worlds made before crags and the height limits keep their terrain.
+local pre_crags = wconf:get("grid_x_size") ~= nil and wconf:get("crags") == nil
+-- The first worlds with crags used the same crag layout in every world;
+-- they keep it, so newly generated chunks match the old ones.
+local crag_seeded = setting("crag_seeded", wconf:get("crags") == nil)
+-- Timeline worlds: the world seed is the plate time (seed 0 = one
+-- supercontinent, 1000 = fully drifted apart, 2000 = gathered into a new
+-- supercontinent, which then breaks up again, and so on). Everything else
+-- comes from the planet number, so every world is the same planet at a
+-- different time. Worlds made before this keep their seed-based terrain.
+local pre_timeline = wconf:get("grid_x_size") ~= nil and wconf:get("timeline") == nil
+local pre_fast = wconf:get("grid_x_size") ~= nil and wconf:get("fast_pregen") == nil
+local pre_basins = wconf:get("grid_x_size") ~= nil and wconf:get("basins") == nil
+local pre_alpine = wconf:get("grid_x_size") ~= nil and wconf:get("alpine_snow") == nil
+local pre_flat = wconf:get("grid_x_size") ~= nil and wconf:get("flat_rivers") == nil
+local pre_westerlies = wconf:get("grid_x_size") ~= nil and wconf:get("westerlies") == nil
+local function seed_time()
+	local str = tostring(core.get_mapgen_setting("seed") or "0")
+	local n = 0
+	-- (huge seeds wrap after 1000 cycles)
+	for d in str:gmatch("%d") do n = (n * 10 + tonumber(d)) % 2000000 end
+	return n / 1000
+end
+
+local S = {
+	sea_level = tonumber(core.get_mapgen_setting("water_level")) or 1,
+	grid_x = setting("grid_x_size", 2062),
+	grid_z = setting("grid_z_size", 2062),
+	blocksize = setting("blocksize", 30),
+	center = setting("center", true),
+	vscale = setting("vertical_scale", 1.0),
+	relief_scale = setting("relief_scale", 0.5),
+	climate = setting("climate", true),
+	canyons = setting("canyons", 1.0),
+	plains = setting("plains", 0.0),
+	relict_hills = setting("relict_hills", 0.0),
+	wind_direction = setting("wind_direction", -1),
+	heat_mean = setting("heat_mean", 50),
+	heat_gradient = setting("heat_gradient", 80),
+	-- cold at both the north and south edges, warm in the middle (older
+	-- worlds: cold north, hot south)
+	polar_climate = setting("polar_climate", not pre_fast, pre_fast),
+	-- seas trapped between colliding continents become closed basins;
+	-- lakes in dry country shrink to salt lakes or dry out
+	basins = setting("basins", not pre_basins, pre_basins),
+	lake_evaporation = setting("lake_evaporation", 3.0),
+	-- some active volcanoes have lava running down their creek beds
+	lava_creeks = setting("lava_creeks", not pre_basins, pre_basins),
+	-- the highest summits are always snow, ice or bare rock
+	alpine_snow = setting("alpine_snow", not pre_alpine, pre_alpine),
+	-- pools in streams fill to their sill instead of being drained, so
+	-- rivers stay flat across to their banks
+	flat_rivers = setting("flat_rivers", not pre_flat, pre_flat),
+	-- the wind always blows from the west; north of the equator moisture
+	-- also comes from the south-west, south of it from the north-west
+	westerlies = setting("westerlies", not pre_westerlies, pre_westerlies),
+	plates = setting("plates", 40),
+	continental_fraction = setting("continental_fraction", 0.45),
+	timeline = setting("timeline", not pre_timeline, pre_timeline),
+	planet = setting("planet", 0),
+	plate_age = setting("plate_age", -1), -- plate time; -1: from the world seed
+	continent_layout = setting("continent_layout", older_world and "scattered"
+		or pre_timeline and "continents" or "history", older_world or pre_timeline),
+	continents = setting("continents", 0),
+	islands = setting("islands", 1.0),
+	-- Off for older worlds, so regenerating them keeps their terrain.
+	peak_cap = setting("peak_cap", not older_world, older_world),
+	lake_max_area = setting("lake_max_area", older_world and 0 or 3.0, older_world),
+	estuaries = setting("estuaries", not older_world, older_world),
+	coastal_river_min = setting("coastal_river_min", older_world and 0 or 40000, older_world),
+	-- physically based shaping (off in worlds made before it existed)
+	glacial_erosion = setting("glacial_erosion", not pre_timeline, pre_timeline),
+	landslides = setting("landslides", not pre_timeline, pre_timeline),
+	lake_sediment = setting("lake_sediment", not pre_timeline, pre_timeline),
+	ocean_compress = setting("ocean_compress", not pre_timeline, pre_timeline),
+	-- faster pregeneration: rivers end at the open ocean (the old routing
+	-- also traced them along the sea floor) and isostasy is worked out on
+	-- a coarser grid. Off in worlds made before, so a rebuilt grid matches.
+	fast_pregen = setting("fast_pregen", not pre_fast, pre_fast),
+	crags = setting("crags", pre_crags and 0 or 1.0, pre_crags),
+	crag_seeded = crag_seeded,
+	max_height = setting("max_height", pre_crags and 0 or 600, pre_crags),
+	max_depth = setting("max_depth", pre_crags and 0 or pre_timeline and 100 or 200,
+		pre_crags or pre_timeline),
+	hotspots = setting("hotspots", 12),
+	erosion_K = setting("river_erosion_coef", 0.5),
+	erosion_m = setting("river_erosion_power", 0.4),
+	diffusion = setting("diffusive_erosion", 0.5),
+	compensation_radius = setting("compensation_radius", 50),
+	evol_time = setting("evol_time", 10),
+	evol_time_step = setting("evol_time_step", 1),
+	min_catchment = setting("min_catchment", 1200),
+	river_widening_power = setting("river_widening_power", 0.5),
+	riverbed_slope = setting("riverbed_slope", 0.4),
+	distort = setting("distort", 0.45),
+}
+wconf:write()
+if S.timeline then
+	S.age = S.plate_age >= 0 and S.plate_age or seed_time()
+	-- one fixed number seeds all the randomness (the planet), not the world seed
+	S.noise_seed = (math.floor(S.planet) * 7919 + 104729) % 2147483647
+	S.noise_offset = S.noise_seed % 1073741824
+	core.log("action", ("[geoform] planet %d, plate time %.3f"):format(S.planet, S.age))
+end
+geoform.settings = S
+
+----------------------------------------------------------------------------
+-- Grid: load from the world folder, or pregenerate on first start.
+----------------------------------------------------------------------------
+
+local MAPS = {"dem", "lakes", "dirs", "rivers", "offset_x", "offset_y", "geo", "plate"}
+-- Worlds made before the climate model have no climate maps.
+local OPTIONAL_MAPS = {"heat", "humidity", "rain", "canyon", "wetup", "crag"}
+
+local function read_file(path)
+	local f = io.open(path, "rb")
+	if not f then return nil end
+	local d = f:read("*a")
+	f:close()
+	return d
+end
+
+local function load_grid()
+	local metastr = read_file(datapath .. "meta.json")
+	if not metastr then return nil end
+	local meta = core.parse_json(metastr)
+	local maps = {}
+	for _, name in ipairs(MAPS) do
+		local d = read_file(datapath .. name .. ".bin")
+		if not d then return nil end
+		maps[name] = core.decompress(d, "zstd")
+	end
+	for _, name in ipairs(OPTIONAL_MAPS) do
+		local d = read_file(datapath .. name .. ".bin")
+		if d then maps[name] = core.decompress(d, "zstd") end
+	end
+	return maps, meta
+end
+
+local function save_grid(maps, meta)
+	core.mkdir(datapath)
+	for _, name in ipairs(MAPS) do
+		core.safe_file_write(datapath .. name .. ".bin", core.compress(maps[name], "zstd"))
+	end
+	for _, name in ipairs(OPTIONAL_MAPS) do
+		if maps[name] then
+			core.safe_file_write(datapath .. name .. ".bin", core.compress(maps[name], "zstd"))
+		end
+	end
+	core.safe_file_write(datapath .. "meta.json", core.write_json(meta))
+end
+
+-- Wet water reaching each cell along the river network: every cell adds
+-- 0 (humidity 28 or less) to 1 (40 or more), summed downstream, itself
+-- included. A stream has water once this passes ~0.5, so it never dries up
+-- below a wet stretch. Stored x50 (u1). Built from dirs and humidity, also
+-- added to older worlds on load.
+local function make_wetup(maps, meta)
+	local X, Y = meta.X, meta.Y
+	local N = X * Y
+	local dirs, hum = maps.dirs, maps.humidity
+	local sbyte, schar = string.byte, string.char
+	local down, indeg, w = {}, {}, {}
+	for i = 1, N do indeg[i] = 0 end
+	for i = 1, N do
+		local d = sbyte(dirs, i)
+		local k = 0
+		if d == 1 then k = i + X elseif d == 2 then k = i + 1
+		elseif d == 3 then k = i - X elseif d == 4 then k = i - 1 end
+		if k < 1 or k > N then k = 0 end
+		down[i] = k
+		if k > 0 then indeg[k] = indeg[k] + 1 end
+		local t = (sbyte(hum, i) - 28) / 12
+		if t < 0 then t = 0 elseif t > 1 then t = 1 end
+		w[i] = t * t * (3 - 2 * t)
+	end
+	local queue, qh, qt = {}, 1, 0
+	for i = 1, N do
+		if indeg[i] == 0 then qt = qt + 1; queue[qt] = i end
+	end
+	while qh <= qt do
+		local i = queue[qh]; qh = qh + 1
+		local k = down[i]
+		if k > 0 then
+			w[k] = w[k] + w[i]
+			local c = indeg[k] - 1
+			indeg[k] = c
+			if c == 0 then qt = qt + 1; queue[qt] = k end
+		end
+	end
+	local parts, chunk = {}, {}
+	for i = 1, N do
+		local v = math.floor(w[i] * 50 + 0.5)
+		chunk[#chunk + 1] = schar(v > 255 and 255 or v)
+		if #chunk >= 4096 then parts[#parts + 1] = table.concat(chunk); chunk = {} end
+	end
+	parts[#parts + 1] = table.concat(chunk)
+	return table.concat(parts)
+end
+
+core.ipc_set("geoform:modpath", modpath)
+core.ipc_set("geoform:settings", S)
+
+core.register_on_mods_loaded(function()
+	local maps, meta = load_grid()
+	if maps then
+		core.log("action", "[geoform] Loaded world grid")
+	else
+		core.log("action", "[geoform] Generating world grid, this may take a while...")
+		local pregenerate = dofile(modpath .. "/pregenerate.lua")
+		maps, meta = pregenerate()
+		save_grid(maps, meta)
+	end
+	if maps.humidity and (not maps.wetup or not read_file(datapath .. "wetup.v2")) then
+		local t0 = core.get_us_time()
+		maps.wetup = make_wetup(maps, meta)
+		core.safe_file_write(datapath .. "wetup.bin", core.compress(maps.wetup, "zstd"))
+		core.safe_file_write(datapath .. "wetup.v2", "")
+		core.log("action", ("[geoform] Built upstream wetness map (%.1f s)")
+			:format((core.get_us_time() - t0) / 1e6))
+	end
+	geoform.meta = meta
+	geoform.maps = maps
+	-- Shared with the mapgen threads. Strings are copied, not re-encoded.
+	core.ipc_set("geoform:maps", maps)
+	core.ipc_set("geoform:meta", meta)
+	-- Used by tools/preview.py: build the grid, then stop.
+	if CONF.get_bool("pregen_only", false) then
+		core.request_shutdown("geoform: grid ready")
+	end
+end)
+
+----------------------------------------------------------------------------
+-- Schematic decorations: hand registered handles to the mapgen threads
+-- (placing by table from a thread would register a new object per call).
+----------------------------------------------------------------------------
+
+local function is_abs(path)
+	return path:sub(1, 1) == "/" or path:match("^%a:[/\\]") ~= nil
+end
+
+core.register_on_mods_loaded(function()
+	local handles = {}
+	for key, def in pairs(core.registered_decorations) do
+		local schem = def.deco_type == "schematic" and def.schematic
+		if type(schem) == "string" and is_abs(schem) then
+			handles[tostring(key)] = schem
+		elseif schem then
+			if type(schem) == "string" then
+				schem = core.read_schematic(schem, {})
+			end
+			local h = schem and core.register_schematic(schem, def.replacements)
+			if h then handles[tostring(key)] = h end
+		end
+	end
+	core.ipc_set("geoform:schematics", handles)
+end)
+
+core.register_mapgen_script(modpath .. "/mapgen.lua")
+
+----------------------------------------------------------------------------
+-- Spawn on gentle dry land near the origin.
+----------------------------------------------------------------------------
+
+local G
+local PATCH = 64
+local H, WS = {}, {}
+
+local function search_patch(px, pz)
+	G.generate_columns(px, pz, PATCH, PATCH, H, WS, nil, false)
+	local sea = S.sea_level
+	for z = 2, PATCH - 1 do
+		for x = 2, PATCH - 1 do
+			local i = (z - 1) * PATCH + x
+			local h = H[i]
+			if not WS[i] and h > sea + 3 and h < sea + 90
+					and math.abs(H[i + 1] - H[i - 1]) < 3
+					and math.abs(H[i + PATCH] - H[i - PATCH]) < 3 then
+				return {x = px + x - 1, y = h + 2, z = pz + z - 1}
+			end
+		end
+	end
+end
+
+local function find_spawn()
+	G = G or dofile(modpath .. "/grid.lua")
+	local x, z, dx, dz = 0, 0, 0, -1
+	for _ = 1, 4000 do
+		local p = search_patch(x * PATCH - PATCH / 2, z * PATCH - PATCH / 2)
+		if p then return p end
+		if x == z or (x < 0 and x == -z) or (x > 0 and x == 1 - z) then
+			dx, dz = -dz, dx
+		end
+		x, z = x + dx, z + dz
+	end
+	return {x = 0, y = S.sea_level + 30, z = 0}
+end
+geoform.find_spawn = find_spawn
+geoform.grid = function()
+	G = G or dofile(modpath .. "/grid.lua")
+	return G
+end
+
+local spawn_pos
+local function place(player)
+	if core.settings:get("static_spawnpoint") then return false end
+	spawn_pos = spawn_pos or find_spawn()
+	player:set_pos(spawn_pos)
+	return true
+end
+core.register_on_newplayer(place)
+core.register_on_respawnplayer(function(player)
+	local beds = rawget(_G, "beds")
+	if beds and beds.spawn and beds.spawn[player:get_player_name()] then
+		return false
+	end
+	return place(player)
+end)

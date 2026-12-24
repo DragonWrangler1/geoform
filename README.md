@@ -1,0 +1,350 @@
+# Geoform
+
+A map generator that extends the idea of **mapgen_rivers** (Gaël de Sailly):
+the whole world is pregenerated on a coarse grid and shaped by simulated
+geological processes before any chunk is generated. mapgen_rivers has
+uplift, river erosion, hillslope diffusion and isostasy. This mod adds a
+**plate tectonics** model that decides *where* and *when* the land rises.
+
+![A snow-capped peak with streams running down its flanks](screenshots/snowy_peak_rivers.jpg)
+
+| | |
+|---|---|
+| ![A river with a waterfall pouring in from the bank](screenshots/river_waterfall.jpg) | ![A river cutting a gorge through stone](screenshots/river_gorge.jpg) |
+| ![A waterfall falling down a canyon wall](screenshots/waterfall_canyon.jpg) | ![A mountain rising above the clouds](screenshots/mountain_above_clouds.jpg) |
+
+The whole world (seed 3000, default settings) as drawn by the preview
+tool: relief, yearly rain (westerly winds, rain shadows behind the
+ranges) and climate.
+
+![Relief map of a whole world](screenshots/map_relief.jpg)
+
+| Rain | Climate |
+|---|---|
+| ![Rain map](screenshots/map_rain.jpg) | ![Climate map](screenshots/map_climate.jpg) |
+
+## Installation
+
+Put this folder in your `mods` directory as `geoform`, enable it for a
+**new** world and choose the `singlenode` mapgen (the mod switches to it
+if needed). The first start pregenerates the world grid, which takes
+about 40 s and a few GB of memory for the full ±30,000-node world. It
+works with Minetest Game and other games that register biomes; no other
+mods are required.
+
+## How a world is made
+
+1. **Plates and their history.** In new worlds the seed is the plate
+   time, not a random key, and the plates never stop moving:
+   - Seed 0 is one supercontinent with no plates inside it. It rifts at
+     once into two to four pieces, and from then on the history is
+     simulated (`history.lua`), 20 seeds per step.
+   - Every continent moves on its own, keeping its momentum along a
+     slowly curving path. Nothing pulls continents together: they meet
+     because they move, and the map edge turns them back (it stands in
+     for the far side of the globe).
+   - Continents that meet collide. They press into each other for a
+     while, raising a great range along the suture, then move on as one.
+     Sutures stay young mountains for a while, then wear down into old
+     belts, and after a few cycles they are gone.
+   - A continent that has gathered most of the land (a supercontinent),
+     or any big one left alone long enough, rifts again along new lines.
+     Its pieces are pushed apart from the rift and drift off, and new
+     ocean floor opens between them. So the world keeps changing:
+     sometimes one supercontinent, sometimes scattered continents in
+     the middle of a collision.
+   - After each rift the coasts are slowly reshaped and the inland
+     landforms reworked (new basins, plains and hill country), so the
+     same shapes do not come back cycle after cycle. The total area of
+     continent stays about the same.
+   - Seas trapped between colliding continents close off. Their floor
+     stays low, a basin that may lie below sea level. In wet country it
+     fills with a big lake; in dry country it holds a salt lake or dries
+     out (`basins`).
+   - Neighbouring seeds are nearly the same world. History is replayed
+     in windows of 12000 seeds, so seed 12000 starts a new history.
+   - `plate_age` sets the time directly (1 = seed 1000). Everything else
+     comes from the `planet` number (default 0), so every world is the
+     same planet at a different time.
+   - New ocean floor has a mid-ocean ridge down the middle and its oldest,
+     deepest floor along the rifted coasts, which are passive margins
+     with no mountains.
+   - Leading coasts override the old outer ocean, which sinks under
+     them: trenches, coastal ranges and volcanic arcs.
+   - Landforms move with their continent, so old mountain belts carry
+     on across the new oceans, as the Appalachians do in Scotland.
+   - Each breakup begins with flood basalts pouring out along the new
+     rifts: a lava plateau on both sides that slowly wears down.
+   - Volcanoes stay put on their plate as the world ages, and hotspot
+     island chains grow longer, their older islands worn and sunk. Some
+     active volcanoes run lava down the creeks on their upper flanks,
+     with a dry stretch below before the water comes back
+     (`lava_creeks`).
+   - Worlds made before the timeline keep their seed-based layout:
+     warped Voronoi plates with 1 to 4 continents placed apart
+     (`continent_layout = continents`), or land spread over the map
+     (`scattered`).
+2. **Boundaries.** Each boundary is classified from the two plates'
+   relative velocity:
+   | Boundary | Result |
+   |---|---|
+   | continent–continent collision | wide fold-mountain belt and plateau |
+   | ocean under continent | trench, coastal range, volcanic arc |
+   | ocean under ocean | trench and volcanic island arc |
+   | oceanic divergence | mid-ocean ridge; the sea floor deepens with age |
+   | continental divergence | rift valley with raised shoulders |
+   | transform | fault valley and pressure ridges |
+
+   Belts vary along their length, with high massifs and lower stretches,
+   so the tallest peaks come in groups.
+3. **Intraplate ranges.** Some mountains rise far from any boundary, as
+   stress is passed inland to fault-block ranges and basement uplifts (like
+   the Rockies or Tian Shan). Ancient ranges inside continents rise early
+   and are worn down into rounded hills.
+4. **Hotspots.** Plates drift over fixed plumes, leaving chains of shield
+   volcanoes. The volcanoes get older, smaller and more sunken downstream.
+5. **Geological time.** The landscape evolves over several steps:
+   - Active boundaries keep rising.
+   - Ancient orogens rise early, are abandoned, and wear down into old
+     rounded ranges.
+   - Each step runs the original terrainlib loop: diffusion, flow routing
+     with lakes, stream-power erosion, and isostasy toward the current
+     tectonic reference.
+6. **Young volcanoes** are added after erosion, so they stay sharp cones,
+   and rivers route around them. A cone only rises so far above the
+   ground around it: tall volcanoes stand in high country. At node level
+   each one gets:
+   - irregular radial ravines that end where they meet streams
+   - an ash cap near the summit
+   - optional lava-flow tongues of dark rock (`geoform_lava_flows`,
+     off by default)
+   - an irregular crater with a raised rim, holding a lava lake, a crater
+     lake or nothing (shield volcanoes get a wide caldera)
+7. **Final shaping** (each can be turned off; off in worlds made before
+   these settings existed, so regenerating them keeps their terrain):
+   - **Glacial erosion** (`glacial_erosion`): above the snowline,
+     glaciers grind summits down faster than rivers can, so peaks stand
+     only so far above it. The snowline follows the climate: low towards
+     the cold poles, so mountains there are lower, high near the equator.
+   - **Landslides** (`landslides`): no slope stays steeper than about 50°
+     at grid scale; the excess slides away.
+   - **Peaks among tall ground** (`peak_cap`): a summit may only rise so
+     far above the broad land around it (which the crust's flexural
+     strength has to hold up), so a 500-node peak never stands alone
+     among 200-node hills. Summits level off below `max_height`,
+     leaving room for the crags.
+   - **Height limits** (`max_height` 600, `max_depth` 200): the highest
+     ground levels off smoothly just below y = 600 (crags included). The
+     whole ocean depth is fitted into 200 nodes (`ocean_compress`):
+     shallow seas keep their depth, and trenches, ridges and old deep
+     floor still show.
+   - **Lakes over time** (`lake_sediment`): the river leaving a lake cuts
+     its outlet down, more for a bigger river, and the rivers feeding it
+     build deltas out from the shallow margins. Small lakes with big
+     rivers fill in; large deep basins survive.
+   - **Lake size** (`lake_max_area`, 3 km² by default), a backstop after
+     that: bigger lakes are
+     partly drained by cutting their outlet down, leaving a plain with
+     the river running across the old lake bed. Basins too deep for that
+     are partly filled with sediment instead.
+   - **Estuaries** (`estuaries`): large rivers meet the sea in a widening
+     estuary, where the sea floods the low end of the valley.
+   - **Rivers at the coast** (`coastal_river_min`): stream systems
+     draining less than 0.04 km² don't reach the sea as rivers, so coasts
+     get fewer, larger rivers.
+8. **Crags** (`crags`), added at map time: high ground gets knife-edge
+   ridges about 90 nodes apart and spires about 30 apart, up to ~70 nodes
+   tall, from sharpened ridged noise. In timeline worlds they are
+   tectonic: they form on young ranges that plate boundaries are still
+   raising (collisions, coastal ranges, arcs), most strongly near and
+   above the snowline where glaciers carve aretes and horns. Old,
+   worn-down ranges and volcano cones stay smooth. (Earlier crag worlds
+   pick jagged ranges with a regional noise.) Crags fade out towards
+   rivers, dry stream beds and lakes, and only ever raise dry ground.
+9. **Rendering at map time** uses mapgen_rivers' polygon and river
+   algorithm. River width grows with catchment area, lakes sit at their
+   real spill levels, and the polygons are twisted to follow the rivers.
+   This runs on the emerge threads (`core.register_mapgen_script`), so
+   generation is parallel and never blocks the server.
+
+Climate comes from the geography (computed with the grid, in under 1 s):
+- **Rain:** moist air comes off the sea with the prevailing wind. In new
+  worlds it always blows from the west, towards the east, and a second, weaker flow brings
+  moisture from the equator side and the west: from the south-west north
+  of Z 0, from the north-west south of it; towards the poles, more and
+  more also from the polar seas (north in the north, south in the south). (Older worlds: one wind, random
+  per world or set by `geoform_wind_direction`.) Air rising over
+  terrain rains heavily, so windward coasts and slopes are wet. Sinking air
+  on lee slopes stays dry, so ranges and volcanoes cast rain shadows, and
+  land far downwind from the sea is drier.
+- **Rivers and erosion:** rainfall weights river flow at every erosion
+  step. Wet regions get bigger rivers and more deeply cut valleys, and dry
+  regions get fewer and smaller streams.
+- **Biomes:** humidity comes from rainfall and heat from latitude plus
+  altitude: warm in the middle of the map (the equator), cold towards
+  both the north and south edges (the poles). Worlds made before this
+  have a plain north-to-south gradient (colder to the north). The game's heat/humidity
+  noise only adds small local variation, so biomes follow the land, with
+  deserts in rain shadows and forests on wet slopes.
+- Worlds made before the climate model keep their old noise-based biomes.
+  Use `tools/preview.py --view climate` (or `rain`, `heat`) to see it.
+
+Landforms away from plate boundaries:
+- **Plains:** stable continental interiors (sedimentary basins) are kept
+  flat: little uplift noise and extra smoothing during erosion.
+- **Old hill country:** other stable regions carry low, rounded hills in
+  bands along an old grain, the stumps of mountain ranges that eroded long
+  ago.
+- **Dry washes and slot canyons:** where the climate model makes the land
+  dry, small streams carry no water. Their channels still exist, because
+  storms cut them. In patches of uplands they are flash-flood slot
+  canyons that follow the stream: 2-6 nodes wide and 8-40 deep, often with
+  overhanging walls. A stream is only dry if no wet land drains into it:
+  water from wetter land upstream keeps flowing all the way down (the
+  upstream wetness map, `wetup.bin`, is built on first load). Streams
+  entering lakes keep their water near the shore. A slot canyon's
+  floor always drains: it comes up to meet the river or lake it joins,
+  never cuts below it, and has no closed hollows.
+
+**Lake shores.** Lake shores are warped sideways and roughened near the
+waterline, so lakes get bays, points and the odd island instead of being
+round. Rivers flowing in are left alone.
+
+**Waterfalls and canyons.**
+- A few large upland rivers have cut a canyon back into the land: 20-60
+  nodes deep where it starts, getting shallower over a few hundred nodes
+  downstream. The river drops into its head in one big waterfall. The
+  walls flare out towards the rim and wander, so the canyon is wider at
+  the top than at the floor.
+- Creeks that reach a canyon cut a narrow side gorge back through its wall
+  and fall the full depth at its head.
+- Elsewhere, a creek meeting much lower water (a river in a valley, a
+  gorge) either cuts a gully down to it in small cascades, or, in about
+  45% of areas, cuts a short gorge back into the land with a waterfall at
+  its head and a plunge pool below.
+
+Rivers are at least one node wide and connect edge to edge, so small
+streams form an unbroken line of water from source to mouth. Water never
+stands higher than the dry ground beside it: each water column's level is
+capped at its banks, and streams sit one node below them, so water that
+cascades down a step stays in the channel. Water flows after generation,
+so steep steps become small cascades. Streams also cut down to the
+water they flow into, at most one node per column: a creek meeting a
+deeper river cuts a gully through the bank instead of dropping off it. Overhangs fade out within about 8
+nodes of rivers and lakes, so banks stay where the channel was carved.
+
+Geology reaches the blocks:
+- Volcanic provinces use basalt when the game has one (MineClone's basalt,
+  Everness volcanic rock, and others).
+- Volcano summits are ash (gravel), and lava flows (if enabled) are basalt
+  if the game has it, otherwise obsidian.
+- Active craters hold lava or water only if the crater can actually hold
+  it. For each crater, the mapgen floods the finished crater from the vent
+  to find the lowest gap in its rim. The liquid stays one node below that
+  gap and fills exactly the basin up to its shoreline. A crater with a
+  broken rim stays dry.
+
+Overhangs:
+- On steep ground the surface is reshaped in 3D: each node checks the
+  height of a spot up to 7 nodes to the side, chosen by smooth 3D noise.
+  Cliffs therefore lean out, get undercut and grow ledges and rock
+  shelters. Gentle ground is unaffected.
+- Overhangs follow the same water rules as caves, and leftover single
+  blocks are cleaned up.
+
+Caves:
+- In the top ~100 nodes there are only small, winding tunnels, about 2–5
+  nodes across, some of which open at the surface.
+- Large caves start about 20 nodes down and reach full size by 60.
+- Caves never meet water. They stay 10 nodes under any river, lake or sea
+  bed and 4 nodes below the bed of a wet neighbouring column. Near a river
+  bank they also stay up to 12 nodes under the surface.
+
+## Performance
+
+The default map covers the whole Luanti world: a 2062×2062 grid with 30
+nodes per cell (61,860 nodes across). Pregeneration takes about a minute
+and needs about 4 GB of memory once, on the first start. The result is
+stored in `<world>/geoform/`, and the running server then uses
+about 100 MB for it. Worlds made earlier keep their size, because the
+settings are frozen in `<world>/geoform.conf`. In Minetest Game, a chunk
+with ground takes about 100 ms on one emerge thread, and sky chunks return
+at once.
+
+## Preview a world before playing
+
+`tools/preview.py` draws a shaded relief map of the whole world from its
+pregenerated grid. The map shows height colours, hillshading, sea depth,
+lakes, rivers, active volcanoes and a coordinate grid in nodes, with north
+up and a yellow cross at 0,0. It needs Python 3 with numpy and Pillow, plus
+zstd: either the `zstandard` module or the `zstd` command.
+
+```
+# a world you already have (also works if it was never opened)
+python3 tools/preview.py ~/.minetest/worlds/myworld
+
+# try a seed: creates a playable world folder with the grid ready
+# (new worlds: the seed is the plate time: 0 = supercontinent, then
+# continents drift, collide and rift again, 1000 seeds per time unit)
+python3 tools/preview.py --seed 500 --world ~/.minetest/worlds/age500
+
+# quick look: one pixel per cell, no crag detail (same world and grid)
+python3 tools/preview.py --seed 500 --world ~/.minetest/worlds/age500 --fast
+
+# extra options: plate boundaries, setting overrides, rebuild the grid
+python3 tools/preview.py ~/.minetest/worlds/myworld --plates
+python3 tools/preview.py ~/.minetest/worlds/myworld --regen --set geoform_plates=16
+```
+
+If the world has no grid yet, the script runs Luanti headless with
+`geoform_pregen_only = true`. That builds the grid (about 40 s
+for the whole world), saves it and stops before any map is generated. Settings come from your
+`minetest.conf` unless you pass `--config`. The image is saved as
+`<world>/geoform_preview.png` unless you pass `-o`. Run
+`tools/preview.py --help` for all options.
+
+The crags and height limits are added by the mapgen, not stored in the
+grid, so the script adds them itself: it reproduces the engine's value
+noise, so the same ranges come out jagged, at the same heights. It draws
+them at the output resolution (15 nodes per pixel by default), which
+makes it a few seconds slower and uses about 1.6 GB of memory for a
+full-size world. Pass `--no-crags` to leave them out.
+
+## Settings
+
+`geoform_relief_scale` (default 0.5) sets mountain height.
+Climate: `geoform_wind_direction` is the compass direction the wind
+comes from (270 = from the west, -1 = random), in worlds without
+`geoform_westerlies`. `geoform_heat_mean`
+and `geoform_heat_gradient` set the average biome heat and how much
+colder the poles are than the equator.
+`geoform_lake_evaporation` sets how fast lakes evaporate: higher
+means more lakes in dry country shrink to salt lakes or dry out.
+Stratovolcanoes are scaled down less than ranges, so they stay steep.
+
+See `settingtypes.txt`. Geography settings are frozen per world in
+`<world>/geoform.conf`. Delete `<world>/geoform/` and the
+generated map to regenerate.
+
+## Renamed from tectonic_rivers
+
+This mod used to be called `tectonic_rivers`. Worlds made under that name
+keep working: their grid (`<world>/tectonic_rivers/`) and settings snapshot
+(`<world>/tectonic_rivers.conf`) are still read, and `tectonic_rivers_*`
+settings in minetest.conf are still understood (a `geoform_*` setting wins
+if both are set). Such a world's `world.mt` must load the mod by its new
+name: `load_mod_geoform = true` instead of `load_mod_tectonic_rivers`.
+
+## Authors and license
+
+geoform: DragonWrangler1. Plate history, tectonics, climate, water
+balance, terrain features, chunk generator and preview tool, and the
+changes to the files taken from mapgen_rivers.
+
+Based on mapgen_rivers by Gaël de Sailly. `terrainlib_lua/` (river
+erosion, flow routing; with modifications) and `geometry.lua` come from
+mapgen_rivers, and the grid renderer in `grid.lua` is adapted from its
+`polygons.lua` and `heightmap.lua`. Flow routing algorithm: Cordonnier,
+G., Bovy, B., & Braun, J. (2019), Earth Surface Dynamics, 7(2), 549-562.
+
+License: LGPLv3 (see LICENSE), like mapgen_rivers.
