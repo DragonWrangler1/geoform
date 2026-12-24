@@ -539,7 +539,56 @@ end
 -- Generation
 ----------------------------------------------------------------------------
 
+-- Lua 5.1 (Luanti without LuaJIT) allows a function at most 60 upvalues.
+-- generate() needs far more, so the values that never change after
+-- loading are passed in this table and unpacked into locals per chunk.
+local K = {
+	BD = BD, worldseed = worldseed, np_heat = np_heat, np_hum = np_hum, np_heat_b = np_heat_b, np_hum_b = np_hum_b,
+	T = T, H = H, WS = WS, MM = MM, NOWATER = NOWATER, floor = floor,
+	max = max, SEA = SEA, OVERHANGS = OVERHANGS, overhang_prepass = overhang_prepass, PROFILE = PROFILE, lap = lap,
+	hbuf = hbuf, mbuf = mbuf, hbbuf = hbbuf, mbbuf = mbbuf, cheat = cheat, chum = chum,
+	CLIMATE_LOCAL = CLIMATE_LOCAL, CAVES = CAVES, min = min, ceil = ceil, cbuf1 = cbuf1, cbuf2 = cbuf2,
+	TUN_D1 = TUN_D1, tbuf1 = tbuf1, tbuf2 = tbuf2, compute_caps = compute_caps, warp_noise = warp_noise, dbuf = dbuf,
+	abs = abs, band = band, GEO = GEO, CHILL = CHILL, NB = NB, B_ymin = B_ymin,
+	B_ymax = B_ymax, B_heat = B_heat, B_hum = B_hum, B_w = B_w, B_stone = B_stone, B_top = B_top,
+	B_fill = B_fill, B_dtop = B_dtop, B_dfill = B_dfill, c_volcanic = c_volcanic, GEO_VOLCANIC = GEO_VOLCANIC, GEO_FLOW = GEO_FLOW,
+	c_flow = c_flow, GEO_CONE = GEO_CONE, c_gravel = c_gravel, c_lava = c_lava, LAVA = LAVA, B_rbed = B_rbed,
+	B_drbed = B_drbed, CLIFF = CLIFF, B_rwater = B_rwater, B_water = B_water, B_wtop = B_wtop, B_dwtop = B_dwtop,
+	CAP = CAP, WBED = WBED, OW = OW, B_dust = B_dust, OLO = OLO, OHI = OHI,
+	TOP = TOP, BIO = BIO, WL = WL, CARVED = CARVED, wbuf1 = wbuf1, wbuf2 = wbuf2,
+	OH_R = OH_R, c_air = c_air, CAVE_D0 = CAVE_D0, CAVE_T = CAVE_T, CAVE_D1 = CAVE_D1, CAVE_DI = CAVE_DI,
+	TUNNEL_T = TUNNEL_T, TUN_D0 = TUN_D0, TUN_DI = TUN_DI, added = added, c_ignore = c_ignore, DECORATE = DECORATE,
+	DECOS = DECOS, DLIST = DLIST, deco_stamp = deco_stamp, deco_nbuf = deco_nbuf, rnd = rnd, p2q = p2q,
+	schem_q = schem_q, p2buf = p2buf,
+}
+
 local function generate(vm, minp, maxp)
+	local BD, worldseed, np_heat, np_hum, np_heat_b, np_hum_b, T, H
+		= K.BD, K.worldseed, K.np_heat, K.np_hum, K.np_heat_b, K.np_hum_b, K.T, K.H
+	local WS, MM, NOWATER, floor, max, SEA, OVERHANGS, overhang_prepass
+		= K.WS, K.MM, K.NOWATER, K.floor, K.max, K.SEA, K.OVERHANGS, K.overhang_prepass
+	local PROFILE, lap, hbuf, mbuf, hbbuf, mbbuf, cheat, chum
+		= K.PROFILE, K.lap, K.hbuf, K.mbuf, K.hbbuf, K.mbbuf, K.cheat, K.chum
+	local CLIMATE_LOCAL, CAVES, min, ceil, cbuf1, cbuf2, TUN_D1, tbuf1
+		= K.CLIMATE_LOCAL, K.CAVES, K.min, K.ceil, K.cbuf1, K.cbuf2, K.TUN_D1, K.tbuf1
+	local tbuf2, compute_caps, warp_noise, dbuf, abs, band, GEO, CHILL
+		= K.tbuf2, K.compute_caps, K.warp_noise, K.dbuf, K.abs, K.band, K.GEO, K.CHILL
+	local NB, B_ymin, B_ymax, B_heat, B_hum, B_w, B_stone, B_top
+		= K.NB, K.B_ymin, K.B_ymax, K.B_heat, K.B_hum, K.B_w, K.B_stone, K.B_top
+	local B_fill, B_dtop, B_dfill, c_volcanic, GEO_VOLCANIC, GEO_FLOW, c_flow, GEO_CONE
+		= K.B_fill, K.B_dtop, K.B_dfill, K.c_volcanic, K.GEO_VOLCANIC, K.GEO_FLOW, K.c_flow, K.GEO_CONE
+	local c_gravel, c_lava, LAVA, B_rbed, B_drbed, CLIFF, B_rwater, B_water
+		= K.c_gravel, K.c_lava, K.LAVA, K.B_rbed, K.B_drbed, K.CLIFF, K.B_rwater, K.B_water
+	local B_wtop, B_dwtop, CAP, WBED, OW, B_dust, OLO, OHI
+		= K.B_wtop, K.B_dwtop, K.CAP, K.WBED, K.OW, K.B_dust, K.OLO, K.OHI
+	local TOP, BIO, WL, CARVED, wbuf1, wbuf2, OH_R, c_air
+		= K.TOP, K.BIO, K.WL, K.CARVED, K.wbuf1, K.wbuf2, K.OH_R, K.c_air
+	local CAVE_D0, CAVE_T, CAVE_D1, CAVE_DI, TUNNEL_T, TUN_D0, TUN_DI, added
+		= K.CAVE_D0, K.CAVE_T, K.CAVE_D1, K.CAVE_DI, K.TUNNEL_T, K.TUN_D0, K.TUN_DI, K.added
+	local c_ignore, DECORATE, DECOS, DLIST, deco_stamp, deco_nbuf, rnd, p2q
+		= K.c_ignore, K.DECORATE, K.DECOS, K.DLIST, K.deco_stamp, K.deco_nbuf, K.rnd, K.p2q
+	local schem_q, p2buf
+		= K.schem_q, K.p2buf
 	if not deco_ready then compile_decorations() end
 
 	local sx, sy, sz = maxp.x - minp.x + 1, maxp.y - minp.y + 1, maxp.z - minp.z + 1
