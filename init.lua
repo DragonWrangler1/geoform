@@ -69,6 +69,7 @@ local pre_alpine = wconf:get("grid_x_size") ~= nil and wconf:get("alpine_snow") 
 local pre_flat = wconf:get("grid_x_size") ~= nil and wconf:get("flat_rivers") == nil
 local pre_westerlies = wconf:get("grid_x_size") ~= nil and wconf:get("westerlies") == nil
 local pre_fall_rim = wconf:get("grid_x_size") ~= nil and wconf:get("fall_rim") == nil
+local pre_biome_defaults = wconf:get("grid_x_size") ~= nil and wconf:get("biome_defaults") == nil
 -- Worlds made before the 2000-seed plate cycle (and before heights were
 -- left uncapped) keep the free-running history and the height caps.
 local pre_cycle = wconf:get("grid_x_size") ~= nil and wconf:get("cycle_length") == nil
@@ -118,6 +119,9 @@ local S = {
 	-- gorge walls stop at the head of a waterfall: the ground beside the
 	-- river above it keeps its height (older worlds: carved to a shelf)
 	fall_rim = setting("fall_rim", not pre_fall_rim, pre_fall_rim),
+	-- a biome that names no top, filler or riverbed node gets stone, as in
+	-- the engine's own mapgens (older worlds: grass, dirt and sand)
+	biome_defaults = setting("biome_defaults", not pre_biome_defaults, pre_biome_defaults),
 	-- plate cycle in seeds (0: free-running history)
 	cycle_length = setting("cycle_length", pre_cycle and 0 or 2000, pre_cycle),
 	plates = setting("plates", 40),

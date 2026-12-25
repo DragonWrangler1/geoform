@@ -253,3 +253,10 @@ geoform_westerlies (Westerly winds) bool true
 # above the fall keeps its height, instead of being cut down to a shelf
 # around the top of the falls. (Off in worlds made before this existed.)
 geoform_fall_rim (Waterfall rims) bool true
+
+# A biome that names no top, filler or riverbed node is bare stone there,
+# as in the engine's own mapgens (Minetest Game's tundra_highland: stone
+# under snow on the coldest heights), and blob dirt from ores meant for
+# soil biomes is kept out of its surface. (Off in worlds made before this
+# existed, which have grass under the snow there.)
+geoform_biome_defaults (Engine biome defaults) bool true

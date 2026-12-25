@@ -123,6 +123,10 @@ local B_id, B_heat, B_hum, B_ymin, B_ymax, B_w = {}, {}, {}, {}, {}, {}
 local B_top, B_dtop, B_fill, B_dfill, B_stone = {}, {}, {}, {}, {}
 local B_water, B_rwater, B_rbed, B_drbed, B_dust, B_wtop, B_dwtop = {}, {}, {}, {}, {}, {}, {}
 
+-- A biome that names no top, filler or riverbed node is bare stone there,
+-- as in the engine's own mapgens (MTG's tundra_highland: stone under
+-- snow). Older worlds keep grass, dirt and sand.
+local BDEF = MSET.biome_defaults
 local function add_biome(id, d)
 	NB = NB + 1
 	local i = NB
@@ -133,14 +137,14 @@ local function add_biome(id, d)
 	B_ymax[i] = (d.max_pos and d.max_pos.y) or d.y_max or 31000
 	local w = d.weight or 1
 	B_w[i] = 1 / (w > 0 and w or 1)
-	B_top[i] = resolve(d.node_top) or c_grass
+	B_top[i] = resolve(d.node_top) or (BDEF and c_stone or c_grass)
 	B_dtop[i] = d.depth_top or 1
-	B_fill[i] = resolve(d.node_filler) or c_dirt
+	B_fill[i] = resolve(d.node_filler) or (BDEF and c_stone or c_dirt)
 	B_dfill[i] = d.depth_filler or 3
 	B_stone[i] = resolve(d.node_stone) or c_stone
 	B_water[i] = resolve(d.node_water) or c_water
 	B_rwater[i] = resolve(d.node_river_water) or c_rwater
-	B_rbed[i] = resolve(d.node_riverbed) or c_sand
+	B_rbed[i] = resolve(d.node_riverbed) or (BDEF and c_stone or c_sand)
 	B_drbed[i] = d.depth_riverbed or 2
 	B_dust[i] = resolve(d.node_dust) or false
 	B_wtop[i] = resolve(d.node_water_top) or false
@@ -561,6 +565,45 @@ local K = {
 	DECOS = DECOS, DLIST = DLIST, deco_stamp = deco_stamp, deco_nbuf = deco_nbuf, rnd = rnd, p2q = p2q,
 	schem_q = schem_q, p2buf = p2buf,
 }
+
+-- Ores with a biome list (MTG's dirt blobs: only where dirt is the
+-- surface) are placed everywhere here, since this mapgen has no engine
+-- biome map. In bare-rock biomes, blob dirt showing at the surface (the
+-- top 6 nodes of a column) is turned back into the biome's stone.
+local function strip_blob_dirt(vm, minp, maxp)
+	local n, any = (maxp.x - minp.x + 1) * (maxp.z - minp.z + 1), false
+	for ci = 1, n do
+		local b = BIO[ci]
+		if b and B_top[b] == B_stone[b] and TOP[ci] >= minp.y - 1 and TOP[ci] - 6 <= maxp.y then
+			any = true; break
+		end
+	end
+	if not any then return end
+	local data = vm:get_data(dbuf)
+	local emin, emax = vm:get_emerged_area()
+	local ystride = emax.x - emin.x + 1
+	local zstride = ystride * (emax.y - emin.y + 1)
+	local ci = 0
+	for z = minp.z, maxp.z do
+		for x = minp.x, maxp.x do
+			ci = ci + 1
+			local b = BIO[ci]
+			if b and B_top[b] == B_stone[b] then
+				local stone = B_stone[b]
+				local top = TOP[ci]
+				local ya, yb = top - 5, top
+				if ya < minp.y then ya = minp.y end
+				if yb > maxp.y then yb = maxp.y end
+				local v = (z - emin.z) * zstride + (ya - emin.y) * ystride + (x - emin.x) + 1
+				for _ = ya, yb do
+					if data[v] == c_dirt then data[v] = stone end
+					v = v + ystride
+				end
+			end
+		end
+	end
+	vm:set_data(data)
+end
 
 local function generate(vm, minp, maxp)
 	local BD, worldseed, np_heat, np_hum, np_heat_b, np_hum_b, T, H
@@ -1062,6 +1105,7 @@ local function generate(vm, minp, maxp)
 	-- 6. Ores (engine, C++), then queued schematics, then light.
 	if minp.y <= top_max then
 		core.generate_ores(vm, minp, maxp)
+		if BDEF then strip_blob_dirt(vm, minp, maxp) end
 	end
 	if PROFILE then lap(7) end
 	for i = 1, nq do

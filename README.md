@@ -206,6 +206,10 @@ Climate comes from the geography (computed with the grid, in under 1 s):
   noise only adds small local variation, so biomes follow the land, with
   deserts in rain shadows and forests on wet slopes.
 - Worlds made before the climate model keep their old noise-based biomes.
+- A biome that names no ground nodes is bare stone, as in the engine's own
+  mapgens: Minetest Game's coldest heights (`tundra_highland`) are stone
+  under snow, with no blob dirt showing through (`biome_defaults`; worlds
+  made before it have grass under the snow there).
   Use `tools/preview.py --view climate` (or `rain`, `heat`) to see it.
 
 Landforms away from plate boundaries:
