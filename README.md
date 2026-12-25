@@ -241,6 +241,10 @@ round. Rivers flowing in are left alone.
   gorge) either cuts a gully down to it in small cascades, or, in about
   45% of areas, cuts a short gorge back into the land with a waterfall at
   its head and a plunge pool below.
+- A gorge ends in a cliff at the head of its waterfall: the land beside the
+  river above the fall keeps its height, so the falls pour out of a notch
+  between full-height walls (`fall_rim`; off in worlds made before it,
+  where the land around the top of a fall was cut down to a shelf).
 
 Rivers are at least one node wide and connect edge to edge, so small
 streams form an unbroken line of water from source to mouth. Water never

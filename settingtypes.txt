@@ -248,3 +248,8 @@ geoform_flat_rivers (Flat river surfaces) bool true
 # in the north, from the south in the south), more the closer to the pole.
 # (Off in worlds made before this existed.)
 geoform_westerlies (Westerly winds) bool true
+
+# Gorge walls stop at the head of a waterfall: the land beside the river
+# above the fall keeps its height, instead of being cut down to a shelf
+# around the top of the falls. (Off in worlds made before this existed.)
+geoform_fall_rim (Waterfall rims) bool true

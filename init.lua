@@ -68,6 +68,7 @@ local pre_basins = wconf:get("grid_x_size") ~= nil and wconf:get("basins") == ni
 local pre_alpine = wconf:get("grid_x_size") ~= nil and wconf:get("alpine_snow") == nil
 local pre_flat = wconf:get("grid_x_size") ~= nil and wconf:get("flat_rivers") == nil
 local pre_westerlies = wconf:get("grid_x_size") ~= nil and wconf:get("westerlies") == nil
+local pre_fall_rim = wconf:get("grid_x_size") ~= nil and wconf:get("fall_rim") == nil
 -- Worlds made before the 2000-seed plate cycle (and before heights were
 -- left uncapped) keep the free-running history and the height caps.
 local pre_cycle = wconf:get("grid_x_size") ~= nil and wconf:get("cycle_length") == nil
@@ -114,6 +115,9 @@ local S = {
 	-- the wind always blows from the west; north of the equator moisture
 	-- also comes from the south-west, south of it from the north-west
 	westerlies = setting("westerlies", not pre_westerlies, pre_westerlies),
+	-- gorge walls stop at the head of a waterfall: the ground beside the
+	-- river above it keeps its height (older worlds: carved to a shelf)
+	fall_rim = setting("fall_rim", not pre_fall_rim, pre_fall_rim),
 	-- plate cycle in seeds (0: free-running history)
 	cycle_length = setting("cycle_length", pre_cycle and 0 or 2000, pre_cycle),
 	plates = setting("plates", 40),

@@ -1493,6 +1493,8 @@ local CD_CUR = {} -- canyon depth of the current work area
 local CANC = {}   -- creek columns cut down by canyon walls
 local CS = {}     -- canyon mode: lowest slot level (source level + gentle rise)
 local SLOT = {}
+local CTD = {}    -- distance from a carved column to the channel carving it
+local FALL_RIM = S.fall_rim
 local function cell_rand(cx, cz, k)
 	local n = (cx * 73856093 + cz * 19349663 + k * 83492791 + G.seed_offset) % 2147483647
 	n = (n * 48271) % 2147483647
@@ -1506,7 +1508,7 @@ end
 -- (relax_streams then lets them cascade or fall into the canyon).
 local function carve_walls(ex0, ez0, nx, nz, H, WS, RD, src, nsrc, canyon)
 	local n = nx * nz
-	for j = 1, n do CT[j] = false; CS[j] = 1e9 end
+	for j = 1, n do CT[j] = false; CS[j] = 1e9; CTD[j] = 0 end
 	for z = 0, nz - 1 do
 		local wz = (ez0 + z) * 0.13
 		local r = z * nx
@@ -1539,7 +1541,10 @@ local function carve_walls(ex0, ez0, nx, nz, H, WS, RD, src, nsrc, canyon)
 							local r = sqrt(dx * dx + dz * dz) + 1.2 * wn - wf
 							local g = l + 1 + (r > 0 and r or 0)
 								* (canyon and 2 + 1.5 * wn2 or 1.5 + 1.8 * wn2)
-							if not CT[w] or g < CT[w] then CT[w] = g end
+							if not CT[w] or g < CT[w] then
+								CT[w] = g
+								CTD[w] = sqrt(dx * dx + dz * dz)
+							end
 							if canyon then
 								local sl = l + 0.15 * sqrt(dx * dx + dz * dz)
 								if sl < CS[w] then CS[w] = sl end
@@ -1569,6 +1574,29 @@ local function carve_walls(ex0, ez0, nx, nz, H, WS, RD, src, nsrc, canyon)
 	end
 	for j = 1, n do
 		local g = CT[j]
+		if g and g < H[j] and not (floor(WS[j]) > H[j]) and FALL_RIM then
+			-- Ground nearer to higher water (the river above a waterfall,
+			-- a creek above a canyon) than to the channel carving it keeps
+			-- its height: the gorge ends in a cliff at the head of the fall
+			-- instead of cutting the land around the river above it down
+			-- to a shelf.
+			local jx, jz = (j - 1) % nx, floor((j - 1) / nx)
+			local dc, gh = CTD[j], g + 3
+			for dz = -6, 6 do
+				local zz = jz + dz
+				if zz >= 0 and zz < nz then
+					for dx = -6, 6 do
+						local xx = jx + dx
+						if xx >= 0 and xx < nx and dx * dx + dz * dz <= dc * dc then
+							local k = zz * nx + xx + 1
+							local wk = floor(WS[k])
+							if wk > H[k] and wk >= gh then g = nil; break end
+						end
+					end
+					if not g then break end
+				end
+			end
+		end
 		if g and g < H[j] and not (floor(WS[j]) > H[j]) then
 			g = floor(g + 0.5)
 			-- Water nearby is held in a recess, never on a fin: the ground
