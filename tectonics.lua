@@ -653,6 +653,7 @@ function M.generate(p)
 				local young = 1 - smoothstep(0.3, 0.9, sage)
 				local worn = smoothstep(0.3, 0.9, sage) * (1 - smoothstep(3, 6, sage))
 				local CYC = (p.cycle or 0) > 0 and max(p.cycle, 0.5) or 0
+				local takeover = false
 				if CYC > 0 then
 					-- With a plate cycle, a range raised while the oceans
 					-- close keeps rising as long as the continents press
@@ -663,16 +664,24 @@ function M.generate(p)
 					if h >= 0.5 then
 						local after = HIST.T - (floor(ct + 1e-9) + 1) * CYC
 						-- (it takes over from the plate boundary range as the
-						-- continents weld into one plate: low at first, then
-						-- a great range as the crust keeps thickening)
-						local grow = 0.3 + 0.9 * smoothstep(0, 0.6, sage)
+						-- continents weld into one plate, at about that
+						-- range's height, and keeps rising as the crust
+						-- thickens, so the range never sags at the weld)
+						local grow = 0.95 + 0.25 * smoothstep(0, 0.6, sage)
+						takeover = true
 						local s15 = su * sqrt(su)
 						young = grow * (1 - smoothstep(0.2, 1.0, after)) * 1.6 * s15 / max(su * su, 1e-6)
 						worn = smoothstep(0.2, 1.0, after) * (1 - smoothstep(4, 8, after)) * 1.7
 					end
 				end
 				local along = 0.45 + 0.55 * smoothstep(-0.55, 0.55, nalong[i])
-				active[i] = active[i] + 620 * su * su * young * along * RS
+				if takeover then
+					-- (the same range as the boundary's while the plates
+					-- still meet: the higher of the two, never both)
+					active[i] = max(active[i], 620 * su * su * young * along * RS)
+				else
+					active[i] = active[i] + 620 * su * su * young * along * RS
+				end
 				old[i] = old[i] + 230 * su * su * worn * (1 - pm) * RS
 				if young > 0.3 and su > 0.5 and g == 0 then g = M.GEO_OROGEN; geo[i] = g end
 			end
