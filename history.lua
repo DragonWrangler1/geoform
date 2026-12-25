@@ -225,11 +225,11 @@ function H.run(p, env)
 							if v > SCo[i] then
 								if v > 0 and SCo[i] > 0 then
 									-- two pieces overlap: the newer weld wins the time
-									OV[-i] = max(OV[-i] or -1e9, pc.tw)
+									OV[-i] = max(OV[-i] or -1e9, CY > 0 and (pc.fw or pc.tw) or pc.tw)
 								end
 								SCo[i], PKo[i], BOo[i] = v, k, bo
 							elseif v > 0 and SCo[i] > 0 then
-								OV[-i] = max(OV[-i] or -1e9, pc.tw)
+								OV[-i] = max(OV[-i] or -1e9, CY > 0 and (pc.fw or pc.tw) or pc.tw)
 							end
 						end
 					end
@@ -584,6 +584,8 @@ function H.run(p, env)
 			-- of the land and the middle of the map
 			local lx, ly = land_centre()
 			cyc.gx, cyc.gy = 0.5 * lx + 0.25 * X, 0.5 * ly + 0.25 * Y
+			-- (sutures from here on date from their own collisions)
+			for _, pc in pairs(pieces) do pc.fw = nil end
 		end
 		-- where every continent is (for spreading apart)
 		local gc = {}
@@ -794,6 +796,9 @@ function H.run(p, env)
 						if pc.group == b or pc.group == a then
 							if pc.group == b then pc.group = a end
 							pc.tw = t
+							-- (with a plate cycle, a suture dates from when its
+							-- piece first joined, not from the latest weld)
+							pc.fw = pc.fw or t
 						end
 					end
 					nweld = nweld + 1

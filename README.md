@@ -46,6 +46,10 @@ mods are required.
      to 2000 the oceans close: every continent turns towards a common
      meeting point, they collide, and by 2000 the land has welded into a
      new supercontinent, which rifts again to start the next cycle.
+     The ranges raised where they collide keep rising for as long as the
+     continents press together, so they are greatest around the end of
+     the cycle (peaks around 750 to 850), and wear down into old belts
+     through the next one.
      (Worlds made before the cycle keep the free-running history below,
      which they used: `cycle_length = 0`.)
    - Every continent moves on its own, keeping its momentum along a

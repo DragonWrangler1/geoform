@@ -652,6 +652,25 @@ function M.generate(p)
 				local sage = HIST.T - HIST.SUt[i]
 				local young = 1 - smoothstep(0.3, 0.9, sage)
 				local worn = smoothstep(0.3, 0.9, sage) * (1 - smoothstep(3, 6, sage))
+				local CYC = (p.cycle or 0) > 0 and max(p.cycle, 0.5) or 0
+				if CYC > 0 then
+					-- With a plate cycle, a range raised while the oceans
+					-- close keeps rising as long as the continents press
+					-- together, up to the end of the cycle (the new
+					-- supercontinent), and wears down through the next.
+					local ct = HIST.SUt[i] / CYC
+					local h = ct - floor(ct)
+					if h >= 0.5 then
+						local after = HIST.T - (floor(ct + 1e-9) + 1) * CYC
+						-- (it takes over from the plate boundary range as the
+						-- continents weld into one plate: low at first, then
+						-- a great range as the crust keeps thickening)
+						local grow = 0.3 + 0.9 * smoothstep(0, 0.6, sage)
+						local s15 = su * sqrt(su)
+						young = grow * (1 - smoothstep(0.2, 1.0, after)) * 1.6 * s15 / max(su * su, 1e-6)
+						worn = smoothstep(0.2, 1.0, after) * (1 - smoothstep(4, 8, after)) * 1.7
+					end
+				end
 				local along = 0.45 + 0.55 * smoothstep(-0.55, 0.55, nalong[i])
 				active[i] = active[i] + 620 * su * su * young * along * RS
 				old[i] = old[i] + 230 * su * su * worn * (1 - pm) * RS
