@@ -27,14 +27,12 @@ geoform_continental_fraction (Continental fraction) float 0.45 0.0 1.0
 # supercontinent; it rifts and drifts apart (fully apart at 1000), the
 # pieces close in again and collide into a new supercontinent (2000),
 # which breaks up along new lines, and so on, one cycle per 2000 seeds.
-# Everything else comes from the planet number, so all worlds are one
-# planet at different times. Off in worlds made before this setting
+# History is replayed in windows of 12000 seeds, and each window is a
+# new planet: seeds 0-11999 are one planet at different times, 12000
+# starts a new planet with its own supercontinent, climate, rivers,
+# caves and crags, and so on. Off in worlds made before this setting
 # existed (they keep their seed-based terrain).
 geoform_timeline (Seed is the plate time) bool true
-
-# The planet: its supercontinent, where it splits, its climate, rivers,
-# caves and crags. Worlds with the same planet and seed are identical.
-geoform_planet (Planet) int 0 0 2147483647
 
 # Plate time, in thousands of seeds: 0 = one supercontinent; after that
 # the continents drift, collide and rift again, simulated step by step.

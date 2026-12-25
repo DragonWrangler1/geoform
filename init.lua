@@ -58,9 +58,10 @@ local crag_seeded = setting("crag_seeded", wconf:get("crags") == nil)
 -- Timeline worlds: the world seed is the plate time (seed 0 = one
 -- supercontinent, 1000 = furthest apart, in subcontinents, 2000 = gathered
 -- into a new supercontinent, which then breaks up again, and so on; see
--- cycle_length). Everything else
--- comes from the planet number, so every world is the same planet at a
--- different time. Worlds made before this keep their seed-based terrain.
+-- cycle_length). Everything else comes from the planet, which is the
+-- seed's 12000-seed window: seeds 0-11999 are planet 0, 12000-23999
+-- planet 1, and so on. Worlds made before this keep their seed-based
+-- terrain.
 local pre_timeline = wconf:get("grid_x_size") ~= nil and wconf:get("timeline") == nil
 local pre_fast = wconf:get("grid_x_size") ~= nil and wconf:get("fast_pregen") == nil
 local pre_basins = wconf:get("grid_x_size") ~= nil and wconf:get("basins") == nil
@@ -70,6 +71,9 @@ local pre_westerlies = wconf:get("grid_x_size") ~= nil and wconf:get("westerlies
 -- Worlds made before the 2000-seed plate cycle (and before heights were
 -- left uncapped) keep the free-running history and the height caps.
 local pre_cycle = wconf:get("grid_x_size") ~= nil and wconf:get("cycle_length") == nil
+-- Worlds made before the planet came from the seed keep their planet
+-- setting (written in their conf).
+local pre_planet = wconf:get("grid_x_size") ~= nil and wconf:get("planet_from_seed") == nil
 local function seed_time()
 	local str = tostring(core.get_mapgen_setting("seed") or "0")
 	local n = 0
@@ -115,7 +119,8 @@ local S = {
 	plates = setting("plates", 40),
 	continental_fraction = setting("continental_fraction", 0.45),
 	timeline = setting("timeline", not pre_timeline, pre_timeline),
-	planet = setting("planet", 0),
+	planet_from_seed = setting("planet_from_seed", not pre_planet, pre_planet),
+	planet = pre_planet and setting("planet", 0) or 0,
 	plate_age = setting("plate_age", -1), -- plate time; -1: from the world seed
 	continent_layout = setting("continent_layout", older_world and "scattered"
 		or pre_timeline and "continents" or "history", older_world or pre_timeline),
@@ -156,6 +161,16 @@ local S = {
 wconf:write()
 if S.timeline then
 	S.age = S.plate_age >= 0 and S.plate_age or seed_time()
+	if S.planet_from_seed then
+		-- each window of replayed history is a new planet (the window
+		-- is history.lua's: 12000 seeds, rounded up to whole cycles)
+		local cy = (S.cycle_length or 0) / 1000
+		if cy > 0 then cy = math.max(cy, 0.5) end
+		local win = cy > 0 and cy * math.ceil(12 / cy) or 12
+		S.planet = math.floor(S.age / win + 1e-9)
+		wconf:set("planet", tostring(S.planet)) -- (for tools/preview.py)
+		wconf:write()
+	end
 	-- one fixed number seeds all the randomness (the planet), not the world seed
 	S.noise_seed = (math.floor(S.planet) * 7919 + 104729) % 2147483647
 	S.noise_offset = S.noise_seed % 1073741824
