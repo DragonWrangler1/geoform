@@ -1493,9 +1493,9 @@ local CD_CUR = {} -- canyon depth of the current work area
 local CANC = {}   -- creek columns cut down by canyon walls
 local CS = {}     -- canyon mode: lowest slot level (source level + gentle rise)
 local SLOT = {}
-local CTD = {}    -- distance from a carved column to the channel carving it
+local CTD = {}    -- distance from a column to the nearest carving channel
 local FALL_RIM = S.fall_rim
-local RIM_W = 6   -- columns over which a gorge wall blends into the rim
+local RIM_PUSH = 3 -- the head of a gorge is cut this far back into the rim
 local function cell_rand(cx, cz, k)
 	local n = (cx * 73856093 + cz * 19349663 + k * 83492791 + G.seed_offset) % 2147483647
 	n = (n * 48271) % 2147483647
@@ -1542,10 +1542,9 @@ local function carve_walls(ex0, ez0, nx, nz, H, WS, RD, src, nsrc, canyon)
 							local r = sqrt(dx * dx + dz * dz) + 1.2 * wn - wf
 							local g = l + 1 + (r > 0 and r or 0)
 								* (canyon and 2 + 1.5 * wn2 or 1.5 + 1.8 * wn2)
-							if not CT[w] or g < CT[w] then
-								CT[w] = g
-								CTD[w] = sqrt(dx * dx + dz * dz)
-							end
+							if not CT[w] or g < CT[w] then CT[w] = g end
+							local dd = sqrt(dx * dx + dz * dz)
+							if CTD[w] == 0 or dd < CTD[w] then CTD[w] = dd end
 							if canyon then
 								local sl = l + 0.15 * sqrt(dx * dx + dz * dz)
 								if sl < CS[w] then CS[w] = sl end
@@ -1573,20 +1572,52 @@ local function carve_walls(ex0, ez0, nx, nz, H, WS, RD, src, nsrc, canyon)
 			end
 		end
 	end
+	if FALL_RIM then
+		-- The head of a gorge is cut back into the rim: higher water (the
+		-- river above a waterfall, a creek above a canyon) within RIM_PUSH
+		-- columns of the channel is cut away, so the falls pour from a
+		-- face set back in an open alcove instead of from a spur.
+		-- (from the edge inwards, one column per pass, so no pits are
+		-- left inside the river)
+		for _ = 1, RIM_PUSH do
+			local nc = 0
+			for z = 1, nz - 2 do
+				local r = z * nx
+				for x = 1, nx - 2 do
+					local j = r + x + 1
+					local g = CT[j]
+					local w = floor(WS[j])
+					if g and CTD[j] > 0 and CTD[j] <= RIM_PUSH and w > H[j] and w >= g + 3 then
+						for _, k in ipairs({j - 1, j + 1, j - nx, j + nx}) do
+							local wk = floor(WS[k])
+							if not (wk > H[k]) or wk < w - 2 then
+								nc = nc + 1; SLOT[nc] = j
+								break
+							end
+						end
+					end
+				end
+			end
+			if nc == 0 then break end
+			for q = 1, nc do
+				local j = SLOT[q]
+				local g = floor(CT[j] + 0.5)
+				if g < H[j] then H[j] = g end
+				WS[j] = H[j]
+			end
+		end
+	end
 	for j = 1, n do
 		local g = CT[j]
+		local g0 = g
 		if g and g < H[j] and not (floor(WS[j]) > H[j]) and FALL_RIM then
-			-- Ground nearer to higher water (the river above a waterfall,
-			-- a creek above a canyon) than to the channel carving it keeps
-			-- its height: the gorge ends in a cliff at the head of the fall
-			-- instead of cutting the land around the river above it down
-			-- to a shelf.
+			-- Ground nearer to higher water than to the channel carving it
+			-- keeps its height (blended over RIM_PUSH columns): the gorge
+			-- ends in a cliff at the head of the fall, and the land around
+			-- the river above it is not cut down to a shelf.
 			local jx, jz = (j - 1) % nx, floor((j - 1) / nx)
 			local dc, gh = CTD[j], g + 3
-			-- (blended over RIM_W columns, so the gorge walls are steep
-			-- at the head of the fall and flare out further down, with no
-			-- straight cut where the two meet)
-			local R = dc + RIM_W
+			local R = dc + 0.5
 			if R > 8 then R = 8 end
 			local Ri = floor(R)
 			local dh2 = R * R
@@ -1605,7 +1636,7 @@ local function carve_walls(ex0, ez0, nx, nz, H, WS, RD, src, nsrc, canyon)
 				end
 			end
 			if dh2 < R * R then
-				local f = 1 - smoothstep(0, RIM_W, sqrt(dh2) - dc)
+				local f = smoothstep(-0.5, RIM_PUSH, dc - sqrt(dh2))
 				g = g + (H[j] - g) * f
 			end
 		end
@@ -1622,7 +1653,10 @@ local function carve_walls(ex0, ez0, nx, nz, H, WS, RD, src, nsrc, canyon)
 						if xx >= 0 and xx < nx then
 							local k = zz * nx + xx + 1
 							local wk = floor(WS[k])
-							if wk > H[k] and wk + 1 > g then
+							-- (with rims, higher water is the rim's job: holding
+							-- the ground at its level here would leave fins
+							-- of rock beside the falls)
+							if wk > H[k] and wk + 1 > g and not (FALL_RIM and wk >= g0 + 3) then
 								local d = sqrt(dx * dx + dz * dz) - 1.5
 								local b = wk + 1 - (d > 0 and 1.5 * d or 0)
 								if b > g then g = floor(b + 0.5) end
