@@ -1495,6 +1495,7 @@ local CS = {}     -- canyon mode: lowest slot level (source level + gentle rise)
 local SLOT = {}
 local CTD = {}    -- distance from a carved column to the channel carving it
 local FALL_RIM = S.fall_rim
+local RIM_W = 6   -- columns over which a gorge wall blends into the rim
 local function cell_rand(cx, cz, k)
 	local n = (cx * 73856093 + cz * 19349663 + k * 83492791 + G.seed_offset) % 2147483647
 	n = (n * 48271) % 2147483647
@@ -1582,19 +1583,30 @@ local function carve_walls(ex0, ez0, nx, nz, H, WS, RD, src, nsrc, canyon)
 			-- to a shelf.
 			local jx, jz = (j - 1) % nx, floor((j - 1) / nx)
 			local dc, gh = CTD[j], g + 3
-			for dz = -6, 6 do
+			-- (blended over RIM_W columns, so the gorge walls are steep
+			-- at the head of the fall and flare out further down, with no
+			-- straight cut where the two meet)
+			local R = dc + RIM_W
+			if R > 8 then R = 8 end
+			local Ri = floor(R)
+			local dh2 = R * R
+			for dz = -Ri, Ri do
 				local zz = jz + dz
 				if zz >= 0 and zz < nz then
-					for dx = -6, 6 do
+					for dx = -Ri, Ri do
 						local xx = jx + dx
-						if xx >= 0 and xx < nx and dx * dx + dz * dz <= dc * dc then
+						local d2 = dx * dx + dz * dz
+						if xx >= 0 and xx < nx and d2 < dh2 then
 							local k = zz * nx + xx + 1
 							local wk = floor(WS[k])
-							if wk > H[k] and wk >= gh then g = nil; break end
+							if wk > H[k] and wk >= gh then dh2 = d2 end
 						end
 					end
-					if not g then break end
 				end
+			end
+			if dh2 < R * R then
+				local f = 1 - smoothstep(0, RIM_W, sqrt(dh2) - dc)
+				g = g + (H[j] - g) * f
 			end
 		end
 		if g and g < H[j] and not (floor(WS[j]) > H[j]) then
