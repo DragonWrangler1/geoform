@@ -41,6 +41,14 @@ geoform_planet (Planet) int 0 0 2147483647
 # -1 = from the world seed (seed / 1000; huge seeds wrap at 2000).
 geoform_plate_age (Plate time) float -1 -1 2000
 
+# Length of the plate cycle in seeds (history layout). In each cycle the
+# supercontinent rifts, its pieces spread out towards the poles and break
+# into subcontinents (furthest apart halfway), then the oceans close and
+# they gather into a new supercontinent by the end of the cycle.
+# 0 = no cycle: the history runs free (the default in worlds made before
+# this setting existed).
+geoform_cycle_length (Plate cycle, seeds) int 2000 0 100000
+
 # Layout of the land. "history": the supercontinent cycle, following
 # the plate time (the default). "continents":
 # a few large continents placed apart, with islands offshore. "scattered":
@@ -57,8 +65,9 @@ geoform_islands (Islands) float 1.0 0.0 4.0
 
 # Tall peaks only stand among other tall ground: a summit is held to a
 # height above the broad surrounding land (and summits level off near
-# just under max_height). Off in worlds made before this setting existed.
-geoform_peak_cap (Peaks among tall ground) bool true
+# just under max_height). Off by default since the plate cycle; on in
+# worlds made between this setting and the plate cycle.
+geoform_peak_cap (Peaks among tall ground) bool false
 
 # Largest lake surface in km2 (one grid cell is 30x30 nodes). Bigger lakes
 # are partly drained by cutting their outlet down, or partly filled with
@@ -100,9 +109,9 @@ geoform_ocean_compress (Compress ocean depth) bool true
 geoform_crags (Crags) float 1.0 0.0 3.0
 
 # Highest ground (y). Summits level off smoothly just below it, crags
-# included. 0 = no limit (the default in worlds made before this setting
-# existed).
-geoform_max_height (Highest ground) int 600 0 30000
+# included. 0 = no limit (the default; worlds made between crags and the
+# plate cycle keep 600).
+geoform_max_height (Highest ground) int 0 0 30000
 
 # Faster pregeneration: rivers end at the open ocean instead of being
 # traced along the sea floor, and isostasy is worked out on a coarser

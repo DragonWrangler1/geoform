@@ -87,6 +87,7 @@ local function pregenerate()
 		hotspots = S.hotspots, plains = S.plains, relict_hills = S.relict_hills,
 		layout = S.continent_layout, continents = S.continents, islands = S.islands,
 		age = S.age,
+		cycle = (S.cycle_length or 0) / 1000,
 		log = function(m) log("tectonics: " .. m) end,
 	})
 	local base, static, active, old = tec.base, tec.static, tec.active, tec.old

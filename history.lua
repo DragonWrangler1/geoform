@@ -17,6 +17,16 @@
 --    lines, and its pieces drift apart.
 -- Nothing pulls the continents together: they meet because they move.
 --
+-- With a plate cycle (p.cycle, in units of time; 2 = 2000 seeds) the
+-- history follows a Wilson cycle instead:
+--  * at the start of each cycle the supercontinent rifts;
+--  * for the first half its pieces spread out, mostly towards the poles,
+--    and the big ones rift again into subcontinents (which may already
+--    run into others); halfway (1000 seeds) they are furthest apart;
+--  * in the second half the oceans close: every continent turns towards
+--    a common meeting point, they collide and weld, and at the end of the
+--    cycle the land is one supercontinent again, which then rifts anew.
+--
 -- Each rift starts a new "epoch": the land as it is then is drawn into a
 -- new base map, and its pieces are cut out of it. Between rifts the pieces
 -- move rigidly (on a coarse grid, for collisions). The world at the end is
@@ -49,8 +59,12 @@ function H.run(p, env)
 		env.noise_map, env.box_blur, env.distance_transform
 
 	local T = max(p.age or 0, 0)
-	local win = floor(T / TW)
-	local T0 = win * TW
+	local CY = p.cycle or 0
+	if CY > 0 then CY = max(CY, 0.5) end
+	-- (with a cycle, the replayed history starts at the start of a cycle)
+	local TWc = CY > 0 and CY * math.ceil(TW / CY) or TW
+	local win = floor(T / TWc)
+	local T0 = win * TWc
 	local seed = p.seed + 7919 * win
 	local area = p.continental * 0.64
 	local R0 = sqrt(area / pi) * sqrt(X * Y)
@@ -84,6 +98,7 @@ function H.run(p, env)
 	if NC0 < 1 then
 		local r = rnd0()
 		NC0 = r < 0.25 and 2 or r < 0.6 and 3 or r < 0.85 and 4 or 1
+		if CY > 0 and NC0 == 1 then NC0 = 3 end -- (a cycle starts with a rift)
 	end
 	local cx0 = X * (0.5 + (rnd0() - 0.5) * 0.06)
 	local cy0 = Y * (0.5 + (rnd0() - 0.5) * 0.06)
@@ -497,11 +512,13 @@ function H.run(p, env)
 
 	local Xc, Yc = B.Xc, B.Yc
 	local occ, bbox = {}, {}
+	local packed = {} -- coarse cells a piece shares with others of its continent
 	-- coarse occupancy: who covers each coarse cell; contacts between groups
 	local function occupy()
 		for i = 1, Xc * Yc do occ[i] = 0 end
 		local contact = {}
 		for g in pairs(bbox) do bbox[g] = nil end
+		for k in pairs(packed) do packed[k] = nil end
 		local CL = B.CL
 		local list = {}
 		for _, pc in pairs(pieces) do list[#list + 1] = pc end
@@ -527,6 +544,9 @@ function H.run(p, env)
 								local a, b = min(og, pc.group), max(og, pc.group)
 								local key = a * 100000 + b
 								contact[key] = (contact[key] or 0) + 1
+							elseif og == pc.group then
+								packed[o] = (packed[o] or 0) + 1
+								packed[pc.label] = (packed[pc.label] or 0) + 1
 							end
 						end
 						occ[ci] = pc.label
@@ -544,8 +564,36 @@ function H.run(p, env)
 		return contact
 	end
 
+	-- the plate cycle: phase within the cycle, where it started (the
+	-- supercontinent's centre) and where the continents gather again
+	local cyc = {cx = cx0, cy = cy0, gx = nil, gy = nil, n = 0, start = T0}
+	local function phase(t) return CY > 0 and (t - T0) % CY or 0 end
+	local function land_centre()
+		local sx, sy, sa = 0, 0, 0
+		for _, pc in pairs(pieces) do
+			sx, sy, sa = sx + pc.cx * pc.area, sy + pc.cy * pc.area, sa + pc.area
+		end
+		return sx / max(sa, 1), sy / max(sa, 1)
+	end
+
 	local function move(t, dt)
 		local gs = groups()
+		local u = phase(t)
+		if CY > 0 and u >= 0.5 * CY and not cyc.gx then
+			-- the meeting point for the closing half: between the middle
+			-- of the land and the middle of the map
+			local lx, ly = land_centre()
+			cyc.gx, cyc.gy = 0.5 * lx + 0.25 * X, 0.5 * ly + 0.25 * Y
+		end
+		-- where every continent is (for spreading apart)
+		local gc = {}
+		if CY > 0 then
+			for gid, g in pairs(gs) do
+				local px, py = 0, 0
+				for _, pc in ipairs(g.members) do px, py = px + pc.cx * pc.area, py + pc.cy * pc.area end
+				gc[gid] = {px / max(g.area, 1), py / max(g.area, 1), g.area}
+			end
+		end
 		for gid, g in pairs(gs) do
 			-- the group's path curves slowly (a smooth wander per continent)
 			local ws = g.members[1].wseed
@@ -564,6 +612,43 @@ function H.run(p, env)
 			-- big continents move more slowly
 			local vt = V0 * min(1.2, (A0 * 0.3 / max(g.area, 1)) ^ 0.3)
 			local multi = #g.members > 1
+			-- the plate cycle: spreading out, then gathering
+			local gather, gvx, gvy = 0, 0, 0
+			if CY > 0 then
+				local h = u / CY -- 0 .. 1 through the cycle
+				local px, py = gc[gid][1], gc[gid][2]
+				if h < 0.5 then
+					-- away from the other continents (the bigger and nearer,
+					-- the more), and towards the nearer pole (north and south
+					-- are the map's top and bottom); easing off only as they
+					-- reach their widest spread
+					local rx, ry = 0, 0
+					for og, o in pairs(gc) do
+						if og ~= gid then
+							local dx, dy = px - o[1], py - o[2]
+							local d2 = dx * dx + dy * dy + (0.05 * X) ^ 2
+							rx, ry = rx + o[3] * dx / d2, ry + o[3] * dy / d2
+						end
+					end
+					local rl = sqrt(rx * rx + ry * ry)
+					if rl > 1e-12 then rx, ry = rx / rl, ry / rl end
+					if rl <= 1e-12 then rx, ry = (px - cyc.cx) / X, 0 end
+					local dy = ry + 0.7 * (py >= Y / 2 and 1 or -1)
+					local l = sqrt(rx * rx + dy * dy)
+					local k = 1.8 * V0 * (1 - smoothstep(0.42, 0.5, h))
+					if l > 1e-6 then ax, ay = ax + k * rx / l, ay + k * dy / l end
+					gather = -0.5 -- (half the wander while spreading)
+				elseif cyc.gx then
+					-- the oceans close: head for the meeting point, arriving
+					-- shortly before the end of the cycle
+					gather = smoothstep(0.5, 0.68, h)
+					local dx, dy = cyc.gx - px, cyc.gy - py
+					local d = sqrt(dx * dx + dy * dy)
+					local left = max(CY * (0.95 - h), 0.05)
+					local sp = min(max(d / left, 0.15 * V0), 2 * V0)
+					if d > 1e-6 then gvx, gvy = dx / d * sp, dy / d * sp end
+				end
+			end
 			for _, pc in ipairs(g.members) do
 				local vx, vy = pc.vx, pc.vy
 				-- pressing together after a collision, slowly coming to rest
@@ -573,14 +658,16 @@ function H.run(p, env)
 					pc.w = pc.w * (1 - f)
 				end
 				-- just rifted: pushed apart from the rift (ridge push)
-				if pc.rifted and not pc.apart and t - pc.born > 1.0 then pc.apart = true end
+				if pc.rifted and not pc.apart and t - pc.born > (CY > 0 and 0.35 or 1.0) then
+					pc.apart = true
+				end
 				if pc.ksp then
 					local a = t - pc.born
 					local k = smoothstep(0, 0.12, a) * (1 - smoothstep(0.25, 0.4, a))
 					vx, vy = vx + pc.kdx * pc.ksp * k * dt / 0.12, vy + pc.kdy * pc.ksp * k * dt / 0.12
 					if a > 0.4 then pc.ksp = nil end
 				end
-				local a = turn * dt
+				local a = turn * dt * (gather < 0 and 0.5 or 1 - gather)
 				local c, s = cos(a), sin(a)
 				vx, vy = vx * c - vy * s, vx * s + vy * c
 				vx, vy = vx + ax * dt, vy + ay * dt
@@ -596,6 +683,29 @@ function H.run(p, env)
 				if sp > 1e-6 and not pc.ksp then
 					local f = 1 + (vt / sp - 1) * min(1, dt / 0.5)
 					vx, vy = vx * f, vy * f
+				end
+				if gather > 0 then
+					local f = gather * min(1, dt / 0.12)
+					vx, vy = vx + (gvx - vx) * f, vy + (gvy - vy) * f
+					if multi then
+						-- a welded piece keeps pressing in towards the meeting
+						-- point until it is packed against the others (the
+						-- crust between them folding up), so the land closes
+						-- into one compact supercontinent
+						-- (until it lies within a compact supercontinent of
+						-- all the land around the meeting point; overlapping
+						-- the others a lot slows it down)
+						local dx, dy = cyc.gx - pc.cx, cyc.gy - pc.cy
+						local d = sqrt(dx * dx + dy * dy)
+						local Rt = 0.55 * sqrt(A0 / pi)
+						local full = max(4, 0.25 * pc.area / (F * F))
+						local push = smoothstep(Rt, Rt + 0.08 * X, d)
+							* (1 - 0.8 * min(1, (packed[pc.label] or 0) / full))
+						if d > 1e-6 and push > 0 then
+							local sp = 0.7 * V0 * push * gather
+							vx, vy = vx + dx / d * sp, vy + dy / d * sp
+						end
+					end
 				end
 				pc.vx, pc.vy = vx, vy
 			end
@@ -699,12 +809,46 @@ function H.run(p, env)
 		local gids = {}
 		for gid in pairs(gs) do gids[#gids + 1] = gid end
 		table.sort(gids)
-		for _, gid in ipairs(gids) do
-			local g = gs[gid]
-			if g.area > big then big, bigg = g.area, gid end
-			if age >= 1.0 and g.area >= 0.5 * A0 and t - g.tw >= 0.4 then rg = gid end
+		local nc
+		if CY == 0 then
+			for _, gid in ipairs(gids) do
+				local g = gs[gid]
+				if g.area > big then big, bigg = g.area, gid end
+				if age >= 1.0 and g.area >= 0.5 * A0 and t - g.tw >= 0.4 then rg = gid end
+			end
+			if not rg and age >= 3.0 and big >= 0.25 * A0 then rg = bigg end
+		else
+			local u = phase(t)
+			local h = u / CY
+			for _, gid in ipairs(gids) do
+				local g = gs[gid]
+				if g.area > big then big, bigg = g.area, gid end
+			end
+			if u < DT * 0.5 and t > cyc.start + DT * 0.5 then
+				-- a new cycle: the supercontinent rifts
+				rg = bigg
+				local rr = PcgRandom(seed + 5151 + n)
+				local r = rr:next(0, 999) / 1000
+				nc = r < 0.3 and 2 or r < 0.75 and 3 or 4
+				cyc.start, cyc.n, cyc.gx, cyc.gy = t, 0, nil, nil
+				local gx, gy, ga = 0, 0, 0
+				for _, pc in pairs(pieces) do
+					if pc.group == rg then
+						gx, gy, ga = gx + pc.cx * pc.area, gy + pc.cy * pc.area, ga + pc.area
+					end
+				end
+				cyc.cx, cyc.cy = gx / max(ga, 1), gy / max(ga, 1)
+			elseif h >= 0.1 and h <= 0.38 and age >= 0.06 * CY and cyc.n < 4 then
+				-- spreading: the big continents rift again, into
+				-- subcontinents (the biggest first)
+				local best, ba = nil, 0.15 * A0
+				for _, gid in ipairs(gids) do
+					local g = gs[gid]
+					if g.area >= ba and t - g.tw >= 0.1 then best, ba = gid, g.area end
+				end
+				if best then rg, nc, cyc.n = best, 2, cyc.n + 1 end
+			end
 		end
-		if not rg and age >= 3.0 and big >= 0.25 * A0 then rg = bigg end
 		if rg then
 			render(t, out)
 			local SCn, GRn, O0n, OPn, SUn, STn, BAn, BTn = {}, {}, {}, {}, {}, {}, {}, {}
@@ -718,7 +862,8 @@ function H.run(p, env)
 			end
 			close_pockets(SCn, GRn, BAn, BTn, t)
 			local rr = PcgRandom(seed + 4242 + n)
-			local nc = rr:next(0, 2) == 0 and 3 or 2
+			local nc0 = rr:next(0, 2) == 0 and 3 or 2
+			nc = nc or nc0
 			cut_epoch(t, SCn, GRn, O0n, OPn, SUn, STn, BAn, BTn, rg, nc, false)
 			nrift = nrift + 1
 			collectgarbage()

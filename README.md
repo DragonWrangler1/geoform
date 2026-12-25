@@ -39,16 +39,26 @@ mods are required.
    - Seed 0 is one supercontinent with no plates inside it. It rifts at
      once into two to four pieces, and from then on the history is
      simulated (`history.lua`), 20 seeds per step.
+   - **The plate cycle** (`cycle_length`, 2000 seeds): from 0 to 1000 the
+     continents spread out, away from each other and towards the poles,
+     and the big ones rift again into subcontinents, some of which
+     already run into others. At 1000 they are furthest apart. From 1000
+     to 2000 the oceans close: every continent turns towards a common
+     meeting point, they collide, and by 2000 the land has welded into a
+     new supercontinent, which rifts again to start the next cycle.
+     (Worlds made before the cycle keep the free-running history below,
+     which they used: `cycle_length = 0`.)
    - Every continent moves on its own, keeping its momentum along a
-     slowly curving path. Nothing pulls continents together: they meet
-     because they move, and the map edge turns them back (it stands in
-     for the far side of the globe).
+     slowly curving path, and the map edge turns them back (it stands in
+     for the far side of the globe). Without the cycle nothing pulls
+     continents together: they meet because they move.
    - Continents that meet collide. They press into each other for a
      while, raising a great range along the suture, then move on as one.
      Sutures stay young mountains for a while, then wear down into old
      belts, and after a few cycles they are gone.
-   - A continent that has gathered most of the land (a supercontinent),
-     or any big one left alone long enough, rifts again along new lines.
+   - Without the cycle, a continent that has gathered most of the land
+     (a supercontinent), or any big one left alone long enough, rifts
+     again along new lines.
      Its pieces are pushed apart from the rift and drift off, and new
      ocean floor opens between them. So the world keeps changing:
      sometimes one supercontinent, sometimes scattered continents in
@@ -132,9 +142,12 @@ mods are required.
      far above the broad land around it (which the crust's flexural
      strength has to hold up), so a 500-node peak never stands alone
      among 200-node hills. Summits level off below `max_height`,
-     leaving room for the crags.
-   - **Height limits** (`max_height` 600, `max_depth` 200): the highest
-     ground levels off smoothly just below y = 600 (crags included). The
+     leaving room for the crags. Off in new worlds (on in worlds made
+     before the plate cycle).
+   - **Height limits** (`max_height`, `max_depth` 200): new worlds have no
+     height limit; erosion keeps the highest peaks at roughly 550 to 800.
+     Worlds made before the plate cycle level off just below y = 600
+     (crags included). The
      whole ocean depth is fitted into 200 nodes (`ocean_compress`):
      shallow seas keep their depth, and trenches, ridges and old deep
      floor still show.

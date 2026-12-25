@@ -56,8 +56,9 @@ local pre_crags = wconf:get("grid_x_size") ~= nil and wconf:get("crags") == nil
 -- they keep it, so newly generated chunks match the old ones.
 local crag_seeded = setting("crag_seeded", wconf:get("crags") == nil)
 -- Timeline worlds: the world seed is the plate time (seed 0 = one
--- supercontinent, 1000 = fully drifted apart, 2000 = gathered into a new
--- supercontinent, which then breaks up again, and so on). Everything else
+-- supercontinent, 1000 = furthest apart, in subcontinents, 2000 = gathered
+-- into a new supercontinent, which then breaks up again, and so on; see
+-- cycle_length). Everything else
 -- comes from the planet number, so every world is the same planet at a
 -- different time. Worlds made before this keep their seed-based terrain.
 local pre_timeline = wconf:get("grid_x_size") ~= nil and wconf:get("timeline") == nil
@@ -66,6 +67,9 @@ local pre_basins = wconf:get("grid_x_size") ~= nil and wconf:get("basins") == ni
 local pre_alpine = wconf:get("grid_x_size") ~= nil and wconf:get("alpine_snow") == nil
 local pre_flat = wconf:get("grid_x_size") ~= nil and wconf:get("flat_rivers") == nil
 local pre_westerlies = wconf:get("grid_x_size") ~= nil and wconf:get("westerlies") == nil
+-- Worlds made before the 2000-seed plate cycle (and before heights were
+-- left uncapped) keep the free-running history and the height caps.
+local pre_cycle = wconf:get("grid_x_size") ~= nil and wconf:get("cycle_length") == nil
 local function seed_time()
 	local str = tostring(core.get_mapgen_setting("seed") or "0")
 	local n = 0
@@ -106,6 +110,8 @@ local S = {
 	-- the wind always blows from the west; north of the equator moisture
 	-- also comes from the south-west, south of it from the north-west
 	westerlies = setting("westerlies", not pre_westerlies, pre_westerlies),
+	-- plate cycle in seeds (0: free-running history)
+	cycle_length = setting("cycle_length", pre_cycle and 0 or 2000, pre_cycle),
 	plates = setting("plates", 40),
 	continental_fraction = setting("continental_fraction", 0.45),
 	timeline = setting("timeline", not pre_timeline, pre_timeline),
@@ -116,7 +122,7 @@ local S = {
 	continents = setting("continents", 0),
 	islands = setting("islands", 1.0),
 	-- Off for older worlds, so regenerating them keeps their terrain.
-	peak_cap = setting("peak_cap", not older_world, older_world),
+	peak_cap = setting("peak_cap", pre_cycle and not older_world, older_world or pre_cycle),
 	lake_max_area = setting("lake_max_area", older_world and 0 or 3.0, older_world),
 	estuaries = setting("estuaries", not older_world, older_world),
 	coastal_river_min = setting("coastal_river_min", older_world and 0 or 40000, older_world),
@@ -131,7 +137,8 @@ local S = {
 	fast_pregen = setting("fast_pregen", not pre_fast, pre_fast),
 	crags = setting("crags", pre_crags and 0 or 1.0, pre_crags),
 	crag_seeded = crag_seeded,
-	max_height = setting("max_height", pre_crags and 0 or 600, pre_crags),
+	max_height = setting("max_height", pre_crags and 0 or pre_cycle and 600 or 0,
+		pre_crags or pre_cycle),
 	max_depth = setting("max_depth", pre_crags and 0 or pre_timeline and 100 or 200,
 		pre_crags or pre_timeline),
 	hotspots = setting("hotspots", 12),
