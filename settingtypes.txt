@@ -304,3 +304,13 @@ geoform_world_map (World Map item) bool true
 # off coastal cliffs), bigger and louder for taller falls. Only for
 # chunks generated with this on.
 geoform_waterfall_effects (Waterfall mist and sound) bool true
+# Earthquakes on seismic ground (young mountain belts, rifts and volcanic
+# provinces): now and then the ground trembles for a few seconds, with a
+# low rumble and dust. Nothing is moved or broken.
+geoform_earthquakes (Earthquakes) bool true
+# Mean minutes between earthquakes for a player on the most active
+# ground; quieter ground has them proportionally less often.
+geoform_quake_interval (Minutes between earthquakes) float 30 1 1000
+# A stronger earthquake sometimes opens a small spring on a hillside
+# nearby (never in protected areas).
+geoform_quake_springs (Earthquakes open springs) bool true

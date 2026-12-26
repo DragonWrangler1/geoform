@@ -161,6 +161,16 @@ function G.rock_at(x, z)
 	return crock[iz * X + ix + 1]
 end
 
+-- Geology flags (GEO_*) of the grid cell at a world position.
+function G.geo_at(x, z)
+	if not loaded then load() end
+	local ix = floor((x + map_offset.x) / blocksize)
+	local iz = floor((z + map_offset.z) / blocksize)
+	if ix < 0 then ix = 0 elseif ix > X - 1 then ix = X - 1 end
+	if iz < 0 then iz = 0 elseif iz > Z - 1 then iz = Z - 1 end
+	return geo[iz * X + ix + 1]
+end
+
 -- Marsh wetness (0..1) and delta fan share (0..1) for an nx*nz area at
 -- x0,z0, x fastest, bilinear between grid points. Returns whether any of
 -- it is wet or on a delta (false in worlds without the wetness map).

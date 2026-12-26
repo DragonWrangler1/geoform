@@ -419,3 +419,5 @@ end)
 dofile(modpath .. "/worldmap.lua")
 -- Mist and sound at waterfalls.
 dofile(modpath .. "/falls.lua")
+-- Earthquakes on seismic ground, and the springs they open.
+dofile(modpath .. "/quakes.lua")

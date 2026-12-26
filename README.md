@@ -381,6 +381,18 @@ active per player. The roar (`sounds/geoform_waterfall.ogg`) is generated
 noise. Turn it off with
 `waterfall_effects = false`.
 
+## Earthquakes and springs
+
+On seismic ground (young mountain belts, rifts and volcanic provinces,
+the more so the more active the belt) the ground now and then trembles
+for a few seconds: the view shakes, dust puffs up and a low rumble rolls
+past. On the most active ground that happens about every half hour of
+play (`quake_interval`). Nothing is moved or broken, but a stronger quake
+sometimes opens a small spring on a hillside nearby: a river water source
+that trickles downhill (`quake_springs`; never in protected areas).
+Players with the `server` privilege can start one with `/quake`.
+`earthquakes = false` turns them off.
+
 ## World Map
 
 The **World Map** item (`geoform:world_map`) shows the whole world as the
