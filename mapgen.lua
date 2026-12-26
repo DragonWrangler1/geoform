@@ -345,7 +345,7 @@ local CAP, WBED = {}, {}
 local OW, OLO, OHI, RMIN, RMAX = {}, {}, {}, {}, {}
 local col_oh_max, col_oh_any = -1e9, false
 -- which surface features reach into this column of chunks
-local COLF = {marsh = false, reef = false, moraine = false}
+local COLF = {marsh = false, reef = false, moraine = false, slot = false}
 local warp_maps, warp_sx, wbuf1, wbuf2 = nil, nil, {}, {}
 local added = {} -- data indices of overhang rock placed in this chunk
 
@@ -497,8 +497,13 @@ local function overhang_prepass(sx, sz, bx, bz)
 			local t = floor(H[j])
 			local w = WS[j]
 			local lv = LAVA[j]
+			-- (none in or beside a winding slot: its walls are undercut on
+			-- their own, and leaning rock would fill the narrow slot)
+			local slot = COLF.slot and (band(GEO[j], 1024) ~= 0 or band(GEO[j - 1], 1024) ~= 0
+				or band(GEO[j + 1], 1024) ~= 0 or band(GEO[j - bx], 1024) ~= 0
+				or band(GEO[j + bx], 1024) ~= 0)
 			if f <= 0 or (t < SEA and band(GEO[j], 128) == 0) or (w ~= NOWATER and floor(w) > t)
-					or (lv and lv > t) then
+					or (lv and lv > t) or slot then
 				OW[c] = 0
 			else
 				if f > 1 then f = 1 end
@@ -534,6 +539,57 @@ local function compute_caps(nb)
 			WBED[j] = 1e9
 		end
 	end
+end
+
+-- Winding slot canyon walls (see generate). For a wall column: the y range
+-- undercut (cut where slot_open says so). For a slot column: the y range of
+-- rock leaning out from the rim over it, in patches. 1, 0 for none. bi: the
+-- column in the bordered arrays (WBED must be filled: compute_caps).
+local function slot_undercut(bi, bx, top, inslot, x, z)
+	if inslot then
+		if sin(x * 0.37 + z * 0.29) + sin(x * 0.13 - z * 0.41) < 0.6 then return 1, 0 end
+		local wt = -1e9
+		for _, k in ipairs({bi - 1, bi + 1, bi - bx, bi + bx}) do
+			if band(GEO[k], 1024) == 0 and H[k] > wt then wt = floor(H[k]) end
+		end
+		-- (two nodes below the rim, under its sand)
+		if wt - top < 10 then return 1, 0 end
+		return wt - 3, wt - 2
+	end
+	-- (the cut stays below the bed of any wet neighbour; the cave ceiling
+	-- is not used, as near streams it is lowered to keep river banks whole,
+	-- which would leave fins standing along the dry wash)
+	local fl, bd, cap = 1e9, 9, 1e9
+	for dz = -1, 1 do
+		for dx = -1, 1 do
+			local k = bi + dx + dz * bx
+			if WBED[k] < cap then cap = WBED[k] end
+			if band(GEO[k], 512) ~= 0 then
+				local d = dx * dx + dz * dz
+				local hk = floor(H[k])
+				if d < bd or (d == bd and hk < fl) then bd, fl = d, hk end
+			end
+		end
+	end
+	local depth = top - fl
+	if bd > 2 or depth < 8 then return 1, 0 end
+	-- share of the depth left standing above the cut: less beside the
+	-- slot than at a corner of it
+	local keep = bd == 1 and 0.3 or 0.55
+	local lip = floor(depth * keep + 0.5)
+	if lip < 3 then lip = 3 end
+	local hi = top - lip
+	if hi > cap then hi = cap end
+	return fl + 1, hi
+end
+
+-- Whether an undercut slot wall is cut at y (lo: the bottom of its cut,
+-- just above the slot floor): in bands, so the walls are fluted with ledges
+-- a node or two thick. The bands are counted up from the floor, so the
+-- columns of a wall share their ledges (no loose plates), and they wander
+-- a little along the slot.
+local function slot_open(x, y, z, lo)
+	return sin((y - lo) * 0.7 + 0.8 * sin(x * 0.05 + z * 0.04)) > -0.55
 end
 
 local function warp_noise(minp, sx, sy, sz)
@@ -582,7 +638,7 @@ local K = {
 	TUNNEL_T = TUNNEL_T, TUN_D0 = TUN_D0, TUN_DI = TUN_DI, added = added, c_ignore = c_ignore, DECORATE = DECORATE,
 	DECOS = DECOS, DLIST = DLIST, deco_stamp = deco_stamp, deco_nbuf = deco_nbuf, rnd = rnd, p2q = p2q,
 	schem_q = schem_q, p2buf = p2buf, GEOL = GEOL, GPROV = GPROV, GOFF = GOFF, STONE1 = STONE1,
-	FEAT = FEAT, COLF = COLF,
+	FEAT = FEAT, COLF = COLF, slot_undercut = slot_undercut, slot_open = slot_open,
 	c_sand = c_sand,
 }
 
@@ -653,8 +709,6 @@ local function generate(vm, minp, maxp)
 	local schem_q, p2buf, GPROV, GOFF, STONE1
 		= K.schem_q, K.p2buf, K.GPROV, K.GOFF, K.STONE1
 	local GPAL, GPLEN = K.GEOL and K.GEOL.PAL, K.GEOL and K.GEOL.PLEN
-	local GMPAL, GMPLEN = K.GEOL and K.GEOL.MPAL, K.GEOL and K.GEOL.MPLEN
-	local MRISE = T.MRISE
 	if not deco_ready then compile_decorations() end
 
 	local sx, sy, sz = maxp.x - minp.x + 1, maxp.y - minp.y + 1, maxp.z - minp.z + 1
@@ -685,10 +739,12 @@ local function generate(vm, minp, maxp)
 		COLF.marsh = K.FEAT.WETLANDS and K.FEAT.marsh_prepass(minp.x - BD, minp.z - BD, bx, bz)
 		COLF.reef = false
 		COLF.moraine = false
+		COLF.slot = false
 		for j = 1, bx * bz do
 			local g = GEO[j]
 			if band(g, 32) ~= 0 then COLF.reef = true end
 			if band(g, 64) ~= 0 then COLF.moraine = true end
+			if band(g, 512) ~= 0 then COLF.slot = true end
 		end
 		if K.GEOL then K.GEOL.prepare(minp.x, minp.z, sx, sz, GPROV, GOFF) end
 		if OVERHANGS then
@@ -815,7 +871,7 @@ local function generate(vm, minp, maxp)
 			local heat = hbuf[ci] + hbbuf[ci]
 			local ay = top - SEA - 20
 			-- (a mesa keeps the climate of the flats it rose from)
-			if MRISE then ay = ay - MRISE[bi] end
+			if T.MRISE then ay = ay - T.MRISE[bi] end
 			if ay > 0 then
 				heat = heat - ay * CHILL
 			elseif top < SEA and band(g0, 128) ~= 0 then
@@ -877,9 +933,9 @@ local function generate(vm, minp, maxp)
 			local pal, plen, poff = STONE1, 1, 0
 			if GPAL and stone ~= c_volcanic then
 				local pp = GPAL[b]
-				if band(g, 256) ~= 0 and GMPAL[b] then
+				if band(g, 256) ~= 0 and K.GEOL.MPAL[b] then
 					-- mesa country: flat beds in step with the mesas
-					pal, plen, poff = GMPAL[b], GMPLEN[b], 0
+					pal, plen, poff = K.GEOL.MPAL[b], K.GEOL.MPLEN[b], 0
 				elseif pp then
 					local pv = GPROV[ci]
 					pal, plen, poff = pp[pv], GPLEN[b][pv], GOFF[ci]
@@ -905,6 +961,16 @@ local function generate(vm, minp, maxp)
 			-- Caves and tunnels leave the top 2 nodes of overhang columns
 			-- alone: rock may lean out over them from the chunk above.
 			local ccap = cave_cap
+			-- Winding slots: a wall column next to a slot floor is cut back
+			-- from just above the floor to a lip below the rim (higher
+			-- beside the slot than at its corners), so the slot is narrow
+			-- at the rim and wider below, the walls fluted; kept below the
+			-- bed of wet neighbours, so no air comes near water. Over a
+			-- slot column the rim leans out in patches (slo..shi above top).
+			local slo, shi = 1, 0
+			if K.COLF.slot and capok and not wet then
+				slo, shi = K.slot_undercut(bi, bx, top, band(g, 1024) ~= 0, x, z)
+			end
 			if col_oh_any and OW[ci] > 0 and ccap > top - 2 then ccap = top - 2 end
 
 			local ylim = wl
@@ -917,6 +983,7 @@ local function generate(vm, minp, maxp)
 				olo, ohi = OLO[ci], OHI[ci]
 				if ohi > ylim then ylim = ohi end
 			end
+			if shi > ylim then ylim = shi end
 			if ylim > y1 then ylim = y1 end
 
 			TOP[ci], BIO[ci], WL[ci], CARVED[ci] = top, b, wl, false
@@ -949,7 +1016,9 @@ local function generate(vm, minp, maxp)
 						if y > top_lo then node = ctop
 						elseif y > soil_lo then node = cfill
 						else node = pal[(y + poff) % plen + 1] end
-						if wsolid == false and y <= cave_cap then
+						if y >= slo and y <= shi and K.slot_open(x, y, z, slo) then
+							node = c_air -- undercut slot canyon wall
+						elseif wsolid == false and y <= cave_cap then
 							node = c_air -- undercut
 							if y == top then CARVED[ci] = true end
 						elseif y <= ccap then
@@ -985,6 +1054,8 @@ local function generate(vm, minp, maxp)
 							end
 						end
 						data[vi] = node
+					elseif y >= slo and y <= shi then
+						data[vi] = pal[(y + poff) % plen + 1] -- rim leaning over a slot
 					elseif wsolid then
 						data[vi] = stone -- overhanging rock
 						CARVED[ci] = true

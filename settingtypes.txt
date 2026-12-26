@@ -158,6 +158,11 @@ geoform_relict_hills (Old hill country amount) float 0.0 -0.5 0.5
 geoform_slot_canyons (Slot canyons) bool true
 # Share of dry streams that become slot canyons.
 geoform_slot_canyon_share (Slot canyon share) float 0.5 0.0 1.0
+# Slot canyons wind from side to side in tight bends, pinch to a node or
+# two and open into wider chambers, and their walls are undercut: narrow
+# at the rim, wider below. Off: straight slots with plain walls (the
+# default in worlds made before this existed).
+geoform_winding_slots (Winding slot canyons) bool true
 # Irregular lake shores: bays, points and small islands instead of round
 # lakes. Off = the plain contour of the ground at the lake's level.
 geoform_lake_shores (Irregular lake shores) bool true

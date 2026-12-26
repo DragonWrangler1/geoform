@@ -251,6 +251,14 @@ Landforms away from plate boundaries:
   entering lakes keep their water near the shore. A slot canyon's
   floor always drains: it comes up to meet the river or lake it joins,
   never cuts below it, and has no closed hollows.
+- **Winding slot canyons** (`winding_slots`; off in worlds made before it
+  existed): slot canyons wander from side to side in tight bends, pinch
+  down to a node or two and open into wider chambers. Their walls are
+  undercut in a bell shape, narrow at the rim and wider below, fluted
+  with thin ledges, and in places the rim leans out over the slot. The
+  floor ramps down the slot and never cuts below water nearby; small
+  potholes are left in it. The floor is worked out from nearby ground
+  only, so a slot looks the same whichever chunk it is generated in.
 
 **Lake shores.** Lake shores are warped sideways and roughened near the
 waterline, so lakes get bays, points and the odd island instead of being

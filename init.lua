@@ -83,6 +83,7 @@ local pre_wetlands = wconf:get("grid_x_size") ~= nil and wconf:get("wetlands") =
 local pre_atolls = wconf:get("grid_x_size") ~= nil and wconf:get("atolls") == nil
 local pre_glaciers = wconf:get("grid_x_size") ~= nil and wconf:get("glaciers") == nil
 local pre_mesas = wconf:get("grid_x_size") ~= nil and wconf:get("mesas") == nil
+local pre_winding = wconf:get("grid_x_size") ~= nil and wconf:get("winding_slots") == nil
 local function seed_time()
 	local str = tostring(core.get_mapgen_setting("seed") or "0")
 	local n = 0
@@ -141,6 +142,8 @@ local S = {
 	glaciers = setting("glaciers", not pre_glaciers, pre_glaciers),
 	-- flat-topped mesas and buttes with banded cliffs in hot deserts
 	mesas = setting("mesas", not pre_mesas, pre_mesas),
+	-- slot canyons that wind, pinch and widen, with undercut walls
+	winding_slots = setting("winding_slots", not pre_winding, pre_winding),
 	-- plate cycle in seeds (0: free-running history)
 	cycle_length = setting("cycle_length", pre_cycle and 0 or 2000, pre_cycle),
 	plates = setting("plates", 40),

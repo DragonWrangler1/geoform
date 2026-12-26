@@ -1055,12 +1055,20 @@ end
 -- storms, so they are dry washes. Where a dry stream crosses an upland,
 -- flash floods have cut it into a slot canyon: 2-6 nodes wide, 8-40 deep,
 -- winding with the stream. Large rivers fed from wetter land keep water.
+-- Winding slots (worlds made since): the slot snakes from side to side of
+-- the stream's course in tight bends, pinches to a node or two and opens
+-- into wider chambers, and its walls are undercut by the mapgen (narrow
+-- at the rim, wider below: GEO_SLOT marks the slot floor columns).
 local SLOTS = CONF.get_bool("slot_canyons", true)
 -- Share of dry streams that become slot canyons (0..1).
 local SLOT_SHARE = tonumber(CONF.get("slot_canyon_share")) or 0.5
 -- Streams up to this half-width (nodes) dry up in dry climates.
 local DRY_MAXW = 3
 local slot_maps = {}
+G.GEO_SLOT = 512     -- floor of a winding slot, deep enough to undercut its walls
+G.GEO_SLOT_CUT = 1024 -- any column a winding slot cut down
+-- (per column: sideways shift of the slot's course, and its width)
+slot_maps.WX, slot_maps.WZ, slot_maps.WW, slot_maps.BX, slot_maps.BZ = {}, {}, {}, {}, {}
 local SN, SD, SHT, SHU, SL, SL2 = {}, {}, {}, {}, {}, {}
 
 -- Irregular lake shores. Near a lake (not the sea), the shore is warped
@@ -1390,11 +1398,17 @@ local function drain_streams(nx, nz, H, WS, RD, sea)
 end
 
 local SCJ, SCF, SLB, SLB2 = {}, {}, {}, {}
-local function dry_streams(x0, z0, nx, nz, H, WS, RD, RW, sea)
+local function dry_streams(x0, z0, nx, nz, H, WS, RD, RW, sea, GEO)
 	local key = nx * 65536 + nz
 	local sm = slot_maps[key]
+	local wind = S.winding_slots
 	if not sm then
 		local size = {x = nx, y = nz, z = 1}
+		local function np(seed, spread, oct)
+			return {offset = 0, scale = 1, spread = {x = spread, y = spread, z = spread},
+				seed = seed + G.seed_offset, octaves = oct, persistence = 0.5,
+				lacunarity = 2, flags = "eased"}
+		end
 		sm = {
 			-- which reaches are canyons (large patches)
 			ValueNoiseMap({offset = 0, scale = 1, spread = {x = 700, y = 700, z = 700},
@@ -1405,11 +1419,29 @@ local function dry_streams(x0, z0, nx, nz, H, WS, RD, RW, sea)
 				seed = 6114 + G.seed_offset, octaves = 2, persistence = 0.5,
 				lacunarity = 2, flags = "eased"}, size),
 		}
+		if wind then
+			-- bends (sideways shift of the course) and width
+			sm[3] = ValueNoiseMap(np(6115, 30, 1), size)
+			sm[4] = ValueNoiseMap(np(6116, 30, 1), size)
+			sm[5] = ValueNoiseMap(np(6117, 20, 2), size)
+			-- tighter bends on top of the broad ones
+			sm[6] = ValueNoiseMap(np(6118, 10, 1), size)
+			sm[7] = ValueNoiseMap(np(6119, 10, 1), size)
+		end
 		slot_maps[key] = sm
 	end
 	local p0 = {x = x0, y = z0}
 	sm[1]:get_2d_map_flat(p0, SN)
 	sm[2]:get_2d_map_flat(p0, SD)
+	local WX, WZ, WW = slot_maps.WX, slot_maps.WZ, slot_maps.WW
+	local BX, BZ = slot_maps.BX, slot_maps.BZ
+	if wind then
+		sm[3]:get_2d_map_flat(p0, WX)
+		sm[4]:get_2d_map_flat(p0, WZ)
+		sm[5]:get_2d_map_flat(p0, WW)
+		sm[6]:get_2d_map_flat(p0, BX)
+		sm[7]:get_2d_map_flat(p0, BZ)
+	end
 	G.climate(x0, z0, nx, nz, SHT, SHU)
 	-- noise value above which a reach is a canyon (value noise ~ N(0, 0.4))
 	local cut = 0.5 - SLOT_SHARE
@@ -1429,24 +1461,26 @@ local function dry_streams(x0, z0, nx, nz, H, WS, RD, RW, sea)
 			end
 		end
 	end
+	-- how dry a stream column is: 0 wet .. 1 dry (above 0.5: a dry wash).
+	-- Dry unless wet water reaches it from upstream (or, in worlds without
+	-- that map, by the local humidity).
+	local function dryness(k)
+		local wu = EWU[k]
+		if wu and wu >= 0 then
+			return 1 - smoothstep(12, 38, wu) -- 0.25..0.75 (x50)
+		end
+		return 1 - smoothstep(22, 34, SHU[k])
+	end
 	-- 1. no water in dry streams; 2. slot canyon floors (applied below)
 	local ncut = 0
 	for j = 1, n do
 		local rd, rw = RD[j], RW[j]
 		if rd < 3 and rw < DRY_MAXW and not SL[j] then
-			-- dry unless wet water reaches it from upstream (or, in worlds
-			-- without that map, by the local humidity)
-			local wu = EWU[j]
-			local dry
-			if wu and wu >= 0 then
-				dry = 1 - smoothstep(12, 38, wu) -- 0.25..0.75 (x50)
-			else
-				dry = 1 - smoothstep(22, 34, SHU[j])
-			end
+			local dry = dryness(j)
 			if dry > 0.5 then
 				local h = H[j]
 				if rd == 0 and WS[j] > h then WS[j] = -1e9 end
-				if SLOTS then
+				if SLOTS and not wind then
 					local dm = SD[j]
 					local extra = 0.5 + 1.5 * dm -- wall offset from the channel
 					if rd < extra then
@@ -1466,6 +1500,52 @@ local function dry_streams(x0, z0, nx, nz, H, WS, RD, RW, sea)
 			end
 		end
 	end
+	if SLOTS and wind then
+		-- Winding slots: a column is in the slot if the stream course,
+		-- looked up a few nodes to the side (shifted by smooth noise), is
+		-- a dry wash within the slot's half-width there. So the slot bends
+		-- back and forth across the course, and narrows and widens.
+		for z = 0, nz - 1 do
+			for x = 0, nx - 1 do
+				local j = z * nx + x + 1
+				local h = H[j]
+				if x > 0 and x < nx - 1 and z > 0 and z < nz - 1 and not SL[j]
+						and floor(WS[j]) <= h then
+					-- the course's distance at the shifted point (bilinear, so
+					-- the slot's walls are smooth)
+					local fx, fz = x + 3 * WX[j] + 0.8 * BX[j], z + 3 * WZ[j] + 0.8 * BZ[j]
+					if fx < 0 then fx = 0 elseif fx > nx - 2 then fx = nx - 2 end
+					if fz < 0 then fz = 0 elseif fz > nz - 2 then fz = nz - 2 end
+					local ix, iz = floor(fx), floor(fz)
+					fx, fz = fx - ix, fz - iz
+					local k0 = iz * nx + ix + 1
+					local r00, r10 = min(RD[k0], 9), min(RD[k0 + 1], 9)
+					local r01, r11 = min(RD[k0 + nx], 9), min(RD[k0 + nx + 1], 9)
+					local a = r00 + (r10 - r00) * fx
+					local rdk = a + (r01 + (r11 - r01) * fx - a) * fz
+					local k = (iz + floor(fz + 0.5)) * nx + ix + floor(fx + 0.5) + 1
+					-- half-width: pinches of a node or two, chambers of five
+					local half = 0.45 + 1.6 * smoothstep(-0.2, 0.55, WW[j])
+					if rdk < half and RW[k] < DRY_MAXW and not SL[k] then
+						local dry = dryness(k)
+						if dry > 0.5 then
+							local dm = SD[k]
+							local m = smoothstep(cut - 0.08, cut + 0.08, SN[k] * 0.5 + 0.5)
+							local depth = (8 + 32 * dm) * m * (dry - 0.5) * 2
+								* smoothstep(sea + 12, sea + 40, h)
+							if depth >= 3 then
+								local f = h - depth
+								if f < sea + 3 then f = sea + 3 end
+								if f < h then
+									ncut = ncut + 1; SCJ[ncut] = j; SCF[ncut] = f
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+	end
 	if ncut == 0 then return end
 	-- Canyon floors drain: every low stretch is filled up to its lowest way
 	-- out (the river or lake it meets, or open ground where the canyon
@@ -1477,7 +1557,7 @@ local function dry_streams(x0, z0, nx, nz, H, WS, RD, RW, sea)
 		SLB[j] = w > H[j] and w or H[j]
 	end
 	for q = 1, ncut do SLB[SCJ[q]] = INF; SLB2[SCJ[q]] = SCF[q] end
-	for it = 1, 60 do
+	for it = 1, wind and 0 or 60 do
 		local changed = false
 		local q0, q1, qs = 1, ncut, 1
 		if it % 2 == 0 then q0, q1, qs = ncut, 1, -1 end
@@ -1493,12 +1573,58 @@ local function dry_streams(x0, z0, nx, nz, H, WS, RD, RW, sea)
 		end
 		if not changed then break end
 	end
+	if wind then
+		-- Winding slots: the floor is found from nearby columns only, so it
+		-- does not change with the chunk (a drain fill can be held up by a
+		-- sill any distance down the slot). It stays above the surface of
+		-- any water within 4 nodes, so a slot never cuts below the stream
+		-- it joins; small closed dips are left as potholes.
+		for q = 1, ncut do
+			local j = SCJ[q]
+			local x, z = (j - 1) % nx, floor((j - 1) / nx)
+			local f = SCF[q]
+			for dz = -4, 4 do
+				local zz = z + dz
+				if zz >= 0 and zz < nz then
+					for dx = -4, 4 do
+						local xx = x + dx
+						if xx >= 0 and xx < nx then
+							local k = zz * nx + xx + 1
+							local w = floor(WS[k])
+							if w > H[k] and w > f then f = w end
+						end
+					end
+				end
+			end
+			SLB[j] = f
+		end
+		-- Level it: no column more than a node above its lowest neighbour,
+		-- so shelves become ramps (three passes, each from the last: a
+		-- reach of three nodes).
+		for _ = 1, 3 do
+			for q = 1, ncut do
+				local j = SCJ[q]
+				local m = SLB[j]
+				local c = SLB[j - 1] + 1; if c < m then m = c end
+				c = SLB[j + 1] + 1; if c < m then m = c end
+				c = SLB[j - nx] + 1; if c < m then m = c end
+				c = SLB[j + nx] + 1; if c < m then m = c end
+				SCF[q] = m
+			end
+			for q = 1, ncut do SLB[SCJ[q]] = SCF[q] end
+		end
+	end
 	for q = 1, ncut do
 		local j = SCJ[q]
 		local f = SCF[q]
 		if SLB[j] > f then f = SLB[j] end
+		if wind then f = SLB[j] end
 		f = floor(f + 0.5)
 		if f < H[j] then
+			if wind then
+				-- (a cut of a few nodes is a groove, not a slot to undercut)
+				GEO[j] = bor(GEO[j], H[j] - f >= 6 and 1536 or 1024)
+			end
 			H[j] = f
 			WS[j] = -1e9
 		end
@@ -2449,7 +2575,7 @@ function G.generate_columns(x0, z0, nx, nz, H, WS, MM, nowater)
 		end
 	end
 
-	if cheat then dry_streams(ex0, ez0, enx, enz, EH, EWS, ERD, ERW, sea) end
+	if cheat then dry_streams(ex0, ez0, enx, enz, EH, EWS, ERD, ERW, sea, EGEO) end
 	-- canyon walls (canyon river columns next to higher ground)
 	for j = 1, en do CANC[j] = false end
 	do
