@@ -86,6 +86,12 @@ geoform_coastal_river_min (Smallest river reaching the sea, m2) float 40000 0 10
 # mountains in cold regions are lower and in warm regions taller.
 geoform_glacial_erosion (Glacial erosion) bool true
 
+# Valley glaciers of the last ice age: ice builds up above the snowline,
+# flows down the valleys and carves them into U-shaped troughs (with long
+# lakes where they are overdeepened); troughs reaching the coast flood
+# into fjords, and glaciers that melted out on land leave moraine ridges
+# of gravel and boulders. (Off in worlds made before this existed.)
+geoform_glaciers (Glacial valleys, fjords and moraines) bool true
 # Landslides: no slope stays steeper than the rock allows (50 degrees at
 # grid scale); the excess slides away.
 geoform_landslides (Landslides) bool true

@@ -446,11 +446,22 @@ local function pregenerate()
 		log(("%d canyons"):format(placed))
 	end
 
-	-- Deltas reshape the finished landscape, after everything that depends
-	-- on the exact river network (canyons above all: they are chosen among
-	-- all large upland rivers, so any change to the rivers anywhere would
-	-- move them all). The rivers are then re-routed only where the ground
-	-- changed (model:reflow), drawing no random numbers.
+	-- Glaciers and deltas reshape the finished landscape, after everything
+	-- that depends on the exact river network (canyons above all: they are
+	-- chosen among all large upland rivers, so any change to the rivers
+	-- anywhere would move them all). The rivers are then re-routed only
+	-- where the ground changed (model:reflow), drawing no random numbers.
+	-- Valley glaciers of the last ice age: U-shaped troughs, fjords and
+	-- terminal moraines (flag 64 in geo).
+	if S.glaciers and heat0 then
+		-- (the snowline as the mapgen's biomes have it)
+		local gchill = S.alpine_snow and (tonumber(CONF.get("alpine_chill")) or 0.24) / S.vscale
+			or chill
+		local nt, nm = post.glacial_valleys(model, tec.geo, heat0, S.sea_level, gchill, S.vscale, 64,
+			{drop = 20})
+		log(("glaciers: %d trough cells, %d moraines"):format(nt, nm))
+		model:reflow()
+	end
 	-- Some large rivers have built deltas out into a shallow sea (the open
 	-- ocean only, not lakes or basins below sea level).
 	local delta_mark = {}

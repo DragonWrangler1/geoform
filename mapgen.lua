@@ -345,7 +345,7 @@ local CAP, WBED = {}, {}
 local OW, OLO, OHI, RMIN, RMAX = {}, {}, {}, {}, {}
 local col_oh_max, col_oh_any = -1e9, false
 -- which surface features reach into this column of chunks
-local COLF = {marsh = false, reef = false}
+local COLF = {marsh = false, reef = false, moraine = false}
 local warp_maps, warp_sx, wbuf1, wbuf2 = nil, nil, {}, {}
 local added = {} -- data indices of overhang rock placed in this chunk
 
@@ -682,9 +682,11 @@ local function generate(vm, minp, maxp)
 		local COLF = K.COLF
 		COLF.marsh = K.FEAT.WETLANDS and K.FEAT.marsh_prepass(minp.x - BD, minp.z - BD, bx, bz)
 		COLF.reef = false
+		COLF.moraine = false
 		for j = 1, bx * bz do
 			local g = GEO[j]
 			if band(g, 32) ~= 0 then COLF.reef = true end
+			if band(g, 64) ~= 0 then COLF.moraine = true end
 		end
 		if K.GEOL then K.GEOL.prepare(minp.x, minp.z, sx, sz, GPROV, GOFF) end
 		if OVERHANGS then
@@ -844,6 +846,10 @@ local function generate(vm, minp, maxp)
 				if band(g, 32) ~= 0 then
 					-- atoll: coral sand on the islets, reef flat and lagoon
 					ctop, cfill, dtop, dfill = K.c_sand, K.c_sand, 1, 3
+				end
+				if band(g, 96) == 64 and not wet then
+					-- moraine (not on a reef): the rubble a glacier dumped at its snout
+					ctop, cfill, dtop, dfill = c_gravel, c_gravel, 1, 3
 				end
 			end
 			local lava = c_lava and LAVA[bi]
@@ -1145,6 +1151,9 @@ local function generate(vm, minp, maxp)
 	end
 	if COLF.reef and minp.y <= top_max then
 		FEAT.reef_corals(data, minp, maxp, emin, ystride, zstride, bx)
+	end
+	if COLF.moraine and minp.y <= top_max + 4 then
+		FEAT.moraine_boulders(data, minp, maxp, emin, ystride, zstride, bx)
 	end
 
 	if PROFILE then lap(5) end

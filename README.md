@@ -315,6 +315,18 @@ Bedrock and ores (`geology`; off in worlds made before it existed):
 - Only rocks and ores the game has are used, so it works with Minetest
   Game, Mineclonia and others. It costs no measurable mapgen time.
 
+Glacial valleys (`glaciers`; off in worlds made before it existed):
+- After the geological evolution, valley glaciers of the last ice age are
+  traced: ice builds up above the snowline (20 nodes below today's, as the
+  biomes have it), flows down the river network and melts below it.
+- Wherever ice flowed, the valley is carved into a U-shaped trough up to
+  70 nodes deep and about 200 wide, so mountain valleys have flat floors,
+  steep walls and long lakes where the floor was overdeepened. Troughs
+  that reach the coast are cut below sea level and flood into fjords.
+- A glacier that melted out on land leaves a terminal moraine, a gravel
+  ridge bowed across its valley (often damming a lake), strewn with
+  erratic boulders of stone and mossy cobble.
+
 Atolls (`atolls`; off in worlds made before it existed):
 - An old volcano in a warm sea (`atoll_heat`) whose summit has sunk to
   about sea level becomes an atoll: the reef kept growing at the surface
@@ -330,10 +342,10 @@ Deltas and marshes (`wetlands`; off in worlds made before it existed):
   raised over the sea floor where it is less than 30 nodes deep. The
   shelf shapes the delta, and a river with a delta has its estuary filled
   back in. At map time the fan is cut by branching channels at sea level.
-- Deltas are added to the finished landscape, after the canyons are
-  placed, and the rivers are re-routed only where they changed the
-  ground. So turning them on leaves the rest of the world, its canyons
-  and their waterfalls included, as it would be without.
+- Deltas and glacial valleys are added to the finished landscape, after
+  the canyons are placed, and the rivers are re-routed only where they
+  changed the ground. So turning either on leaves the rest of the world,
+  its canyons and their waterfalls included, as it would be without.
 - Low flat ground beside large rivers (the floodplain, up to four cells
   out and a few nodes above the river), low coastal flats and deltas
   become marshes in humid climates. Dry country has none, so a desert
