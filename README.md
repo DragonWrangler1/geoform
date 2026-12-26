@@ -6,22 +6,38 @@ geological processes before any chunk is generated. mapgen_rivers has
 uplift, river erosion, hillslope diffusion and isostasy. This mod adds a
 **plate tectonics** model that decides *where* and *when* the land rises.
 
-![A snow-capped peak with streams running down its flanks](screenshots/snowy_peak_rivers.jpg)
+![A mountain lake with snowy peaks reflected in the water](screenshots/mountain_lake.jpg)
+
+In-game shots from five worlds, taken at 18:00 with shaders on.
+Seeds 1999 and 1375 are two moments of one plate history; seed 12500
+is the next planet (see [plates and their history](#how-a-world-is-made)).
 
 | | |
 |---|---|
-| ![A river with a waterfall pouring in from the bank](screenshots/river_waterfall.jpg) | ![A river cutting a gorge through stone](screenshots/river_gorge.jpg) |
-| ![A waterfall falling down a canyon wall](screenshots/waterfall_canyon.jpg) | ![A mountain rising above the clouds](screenshots/mountain_above_clouds.jpg) |
+| ![The evening sun over a mirror-calm lake between two mountains](screenshots/evening_lake.jpg) | ![A frozen lake below a jagged, snow-dusted range](screenshots/snowy_lake.jpg) |
+| Seed 1375 | Seed 600, `canyons = 2`, `relief_scale = 0.8` |
+| ![A warm bay with savanna, acacias and cacti on red cliffs](screenshots/warm_bay.jpg) | ![A forested coast range on another planet](screenshots/coast_range.jpg) |
+| Seed 7300, `heat_mean = 65` | Seed 12500 (planet 1) |
+| ![Pine forest climbing towards a snowy ridge](screenshots/forest_peak.jpg) | ![A jagged ridge streaked with streams](screenshots/jagged_ridge.jpg) |
+| Seed 1375 | Seed 600, `canyons = 2`, `relief_scale = 0.8` |
+| ![A wall of snowy mountains cut by streams](screenshots/snowy_range.jpg) | ![A still sea with low islands on the horizon](screenshots/still_sea.jpg) |
+| Seed 1999 | Seed 7300, `heat_mean = 65` |
 
-The whole world (seed 3000, default settings) as drawn by the preview
-tool: relief, yearly rain (westerly winds, rain shadows behind the
-ranges) and climate.
+The preview tool draws a whole world before you play it. Seed 1999 with
+default settings: relief, yearly rain (westerly winds, rain shadows
+behind the ranges) and climate.
 
 ![Relief map of a whole world](screenshots/map_relief.jpg)
 
 | Rain | Climate |
 |---|---|
 | ![Rain map](screenshots/map_rain.jpg) | ![Climate map](screenshots/map_climate.jpg) |
+
+The other four worlds, from top left: seed 1375, seed 12500 (planet 1),
+seed 600 with deep canyons and steeper relief, and seed 7300 with a
+warmer climate.
+
+![Relief maps of four more worlds](screenshots/map_worlds.jpg)
 
 ## Installation
 
