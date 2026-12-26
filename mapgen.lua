@@ -1152,6 +1152,9 @@ local function generate(vm, minp, maxp)
 	if COLF.reef and minp.y <= top_max then
 		FEAT.reef_corals(data, minp, maxp, emin, ystride, zstride, bx)
 	end
+	if FEAT.FALLS and minp.y <= water_max then
+		FEAT.find_falls(minp, maxp, bx)
+	end
 	if COLF.moraine and minp.y <= top_max + 4 then
 		FEAT.moraine_boulders(data, minp, maxp, emin, ystride, zstride, bx)
 	end

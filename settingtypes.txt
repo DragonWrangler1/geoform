@@ -299,3 +299,8 @@ geoform_marshes (Marsh detail) bool true
 # have not explored yet. Craft it from eight paper around a mese crystal
 # fragment (or a compass, redstone or an iron ingot, whatever the game has).
 geoform_world_map (World Map item) bool true
+[Ambience]
+# Spray and a roaring sound at the foot of waterfalls (and rivers falling
+# off coastal cliffs), bigger and louder for taller falls. Only for
+# chunks generated with this on.
+geoform_waterfall_effects (Waterfall mist and sound) bool true

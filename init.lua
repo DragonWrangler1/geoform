@@ -417,3 +417,5 @@ end)
 
 -- World Map item (after the grid loader above, which it needs).
 dofile(modpath .. "/worldmap.lua")
+-- Mist and sound at waterfalls.
+dofile(modpath .. "/falls.lua")

@@ -370,6 +370,17 @@ Caves:
   bed and 4 nodes below the bed of a wet neighbouring column. Near a river
   bank they also stay up to 12 nodes under the surface.
 
+## Waterfall mist and sound
+
+Wherever the mapgen makes water fall four nodes or more (waterfalls at
+the heads of gorges and canyons, cascades, rivers dropping off coastal
+cliffs), it reports the foot of the fall to the server. Players near it
+see spray drifting up from the plunge pool and hear a looping roar, both
+growing with the height of the fall. Up to six falls within 48 nodes are
+active per player. The roar (`sounds/geoform_waterfall.ogg`) is generated
+noise. Turn it off with
+`waterfall_effects = false`.
+
 ## World Map
 
 The **World Map** item (`geoform:world_map`) shows the whole world as the
