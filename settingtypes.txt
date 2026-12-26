@@ -275,12 +275,13 @@ geoform_fall_rim (Waterfall rims) bool true
 # soil biomes is kept out of its surface. (Off in worlds made before this
 # existed, which have grass under the snow there.)
 geoform_biome_defaults (Engine biome defaults) bool true
-# Bedrock that follows the plate history: flat sandstone beds with coal
-# seams in sedimentary basins, folded beds in young mountain belts, steep
+# Bedrock that follows the plate history: flat beds with coal seams in
+# sedimentary basins, folded beds in young mountain belts, steep
 # slabs in old worn-down belts, tilted fault blocks in rifts, and ore veins
 # that suit each (iron, copper and tin in young belts; gold, mese and
 # diamond come closer to the surface in old belts). Uses the rocks and ores
-# the game has. (Off in worlds made before this existed.)
+# the game has; sandstone and desert rock only under their own biomes.
+# (Off in worlds made before this existed.)
 geoform_geology (Bedrock and ores from the plate history) bool true
 # Wetlands: some large rivers build a delta, a fan of low land, out over
 # the shallow sea at their mouth, crossed by branching channels. Low flat

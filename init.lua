@@ -354,6 +354,46 @@ core.register_on_mods_loaded(function()
 	core.ipc_set("geoform:schematics", handles)
 end)
 
+-- Ores a game ties to biomes are placed everywhere under a Lua mapgen
+-- (the engine only knows the biomes of its own mapgens). For most that
+-- does little harm, but stratum ores in the ordinary stone (Minetest
+-- Game's silver sandstone of the cold desert) would lay biome rock bands
+-- under every biome, so those are left out. Strata in a biome's own rock
+-- (desert sandstone in desert stone) stay where that rock is anyway.
+core.register_on_mods_loaded(function()
+	local stone = core.registered_aliases["mapgen_stone"] or "mapgen_stone"
+	local function in_stone(def)
+		local w = def.wherein
+		if type(w) == "string" then w = {w} end
+		for _, n in ipairs(w or {}) do
+			if (core.registered_aliases[n] or n) == stone then return true end
+		end
+		return false
+	end
+	local keep, dropped = {}, {}
+	for key, def in pairs(core.registered_ores) do
+		local biomes = def.biomes
+		local tied = biomes ~= nil and (type(biomes) ~= "table" or next(biomes) ~= nil)
+		if def.ore_type == "stratum" and tied and in_stone(def) then
+			dropped[#dropped + 1] = def.ore
+		else
+			keep[#keep + 1] = {key = key, def = def}
+		end
+	end
+	if #dropped == 0 then return end
+	-- re-register the rest in their original order (strata come first)
+	table.sort(keep, function(a, b)
+		local na, nb = type(a.key) == "number", type(b.key) == "number"
+		if na ~= nb then return na end
+		if na then return a.key < b.key end
+		return tostring(a.key) < tostring(b.key)
+	end)
+	core.clear_registered_ores()
+	for _, e in ipairs(keep) do core.register_ore(e.def) end
+	core.log("action", ("[geoform] Left out %d biome stratum ore(s) in ordinary stone: %s")
+		:format(#dropped, table.concat(dropped, ", ")))
+end)
+
 core.register_mapgen_script(modpath .. "/mapgen.lua")
 
 ----------------------------------------------------------------------------

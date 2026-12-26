@@ -10,7 +10,9 @@
 --                gold, and deeper mese and diamond
 --   rift         tilted fault blocks; copper and obsidian
 --   volcanic     (the mapgen's volcanic rock) gold, obsidian, mese
--- Rock types a game does not have are left as the biome's stone.
+-- Rock types a game does not have are left as the biome's stone. Rocks
+-- that belong to a biome (sandstone, desert stone and desert sandstone,
+-- silver sandstone) are only bedded under that biome.
 
 local floor, sin, cos, min = math.floor, math.sin, math.cos, math.min
 
@@ -20,7 +22,7 @@ R.BASIN, R.YOUNG, R.OLD, R.RIFT, R.VOLCANIC, R.OCEAN = 1, 2, 3, 4, 5, 6
 
 local SEAM = -1 -- palette marker: a coal seam where the column has one
 
-function R.new(T, resolve, c_stone, c_volcanic, seedf, stones)
+function R.new(T, resolve, c_stone, c_volcanic, seedf, stones, tops, fills)
 	if not T.has_rock() then return nil end
 	local SEA = T.sea
 
@@ -48,6 +50,30 @@ function R.new(T, resolve, c_stone, c_volcanic, seedf, stones)
 	local c_diamond = first({"default:stone_with_diamond", "mcl_core:stone_with_diamond"})
 	local c_lapis = first({"mcl_core:stone_with_lapis"})
 
+	-- Biome rocks: a bed of one is only laid where the biome's own stone is
+	-- of the same family (desert sandstone under desert stone, and so on);
+	-- elsewhere that bed is the biome's stone.
+	local FAMILY = {}
+	for name, fam in pairs({
+		["default:sandstone"] = "sand", ["mcl_core:sandstone"] = "sand",
+		["default:desert_sandstone"] = "desert", ["default:desert_stone"] = "desert",
+		["mcl_core:redsandstone"] = "desert",
+		["default:silver_sandstone"] = "silver",
+	}) do
+		local c = resolve(name)
+		if c then FAMILY[c] = fam end
+	end
+	-- A biome is of a family by its stone, or by the sand on top of
+	-- ordinary stone (Minetest Game's cold desert: silver sand over stone).
+	local SANDFAM = {}
+	for name, fam in pairs({
+		["default:silver_sand"] = "silver",
+		["default:desert_sand"] = "desert", ["mcl_core:redsand"] = "desert",
+	}) do
+		local c = resolve(name)
+		if c then SANDFAM[c] = fam end
+	end
+
 	-- Rock that veins may replace.
 	local HOST = {[c_stone] = true}
 	for _, c in ipairs({c_sand1, c_sand2, c_sand3, c_dstone, c_granite,
@@ -72,39 +98,45 @@ function R.new(T, resolve, c_stone, c_volcanic, seedf, stones)
 
 	local G = {}
 
-	-- Palettes per biome stone, province and seam: one entry per node of
-	-- the repeating sequence, so a bed is one table lookup. Built up front
-	-- for every biome stone, so the mapgen's fill loop never builds tables
-	-- or branches: G.PAL[stone][prov * 2 + (coal seam here ? 1 : 0)] is
-	-- always a palette (a single entry, the stone, where nothing is layered).
+	-- Palettes per biome (index into the mapgen's biome list), province and
+	-- seam: one entry per node of the repeating sequence, so a bed is one
+	-- table lookup. Built up front for every biome, so the mapgen's fill
+	-- loop never builds tables or branches: G.PAL[biome][prov * 2 + (coal
+	-- seam here ? 1 : 0)] is always a palette (a single entry, the stone,
+	-- where nothing is layered).
 	G.PAL, G.PLEN = {}, {}
-	for _, stone in ipairs(stones) do
-		if not G.PAL[stone] then
-			local byp, byl = {}, {}
-			-- only ordinary rock is layered (not, say, an ice sheet)
-			local layered = stone == c_stone or stone == c_dstone_biome
-			-- desert stone gets the red sandstone in its pale beds
-			local warm = stone == c_dstone_biome
-			for prov = 0, 7 do
-				for coal = 0, 1 do
-					local seq = layered and SEQ[prov]
-					local p = {}
-					if seq then
-						for _, b in ipairs(seq) do
-							local name = b[1]
-							if warm and name == "sand1" then name = "sand2" end
-							local c = name ~= "base" and ROCK[name] or stone
-							if c == SEAM then c = coal == 1 and c_coal or stone end
-							for _ = 1, b[2] do p[#p + 1] = c end
-						end
-					else
-						p[1] = stone
-					end
-					byp[prov * 2 + coal], byl[prov * 2 + coal] = p, #p
-				end
-			end
-			G.PAL[stone], G.PLEN[stone] = byp, byl
+	for bi, stone in ipairs(stones) do
+		local fam = FAMILY[stone]
+		if not fam and stone == c_stone then
+			fam = SANDFAM[fills and fills[bi]] or SANDFAM[tops and tops[bi]]
 		end
+		local byp, byl = {}, {}
+		-- only ordinary rock is layered (not, say, an ice sheet)
+		local layered = stone == c_stone or stone == c_dstone_biome
+		for prov = 0, 7 do
+			for coal = 0, 1 do
+				local seq = layered and SEQ[prov]
+				local p = {}
+				if seq then
+					for _, b in ipairs(seq) do
+						local name = b[1]
+						-- a biome's sandstone beds are its own kind
+						if name == "sand1" or name == "sand2" or name == "sand3" then
+							name = fam == "desert" and "sand2" or fam == "silver" and "sand3"
+								or name
+						end
+						local c = name ~= "base" and ROCK[name] or stone
+						if c ~= SEAM and FAMILY[c] and FAMILY[c] ~= fam then c = stone end
+						if c == SEAM then c = coal == 1 and c_coal or stone end
+						for _ = 1, b[2] do p[#p + 1] = c end
+					end
+				else
+					p[1] = stone
+				end
+				byp[prov * 2 + coal], byl[prov * 2 + coal] = p, #p
+			end
+		end
+		G.PAL[bi], G.PLEN[bi] = byp, byl
 	end
 
 	local function hash2(x, z, k)

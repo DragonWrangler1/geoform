@@ -375,7 +375,7 @@ local FEAT = dofile(modpath .. "/mapgen_features.lua")({
 -- Bedrock layers and ore veins from the plate history (nil in worlds
 -- without rock provinces).
 local GEOL = MSET.geology and dofile(modpath .. "/geology.lua").new(T, resolve, c_stone,
-	c_volcanic, SEEDF, B_stone) or nil
+	c_volcanic, SEEDF, B_stone, B_top, B_fill) or nil
 -- per chunk column: bedrock palette key and bed offset
 local GPROV, GOFF = {}, {}
 local STONE1 = {c_stone}
@@ -872,10 +872,10 @@ local function generate(vm, minp, maxp)
 			-- (a single-entry palette, the stone, where nothing is layered)
 			local pal, plen, poff = STONE1, 1, 0
 			if GPAL and stone ~= c_volcanic then
-				local pp = GPAL[stone]
+				local pp = GPAL[b]
 				if pp then
 					local pv = GPROV[ci]
-					pal, plen, poff = pp[pv], GPLEN[stone][pv], GOFF[ci]
+					pal, plen, poff = pp[pv], GPLEN[b][pv], GOFF[ci]
 				else
 					STONE1[1] = stone
 				end

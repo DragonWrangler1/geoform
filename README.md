@@ -301,12 +301,18 @@ Bedrock and ores (`geology`; off in worlds made before it existed):
   crust or stable craton. Province edges are wobbled so they don't follow
   the grid.
 - Below the soil the rock is layered to suit the province. Basins have
-  flat-lying sandstone beds with patchy coal seams. Young belts have
-  folded beds dipping about 15 degrees. Old belts have steep slabs of
-  deep crust (granite and diorite in games that have them, desert stone
-  otherwise). Rifts are tilted fault blocks. Desert stone takes red
-  sandstone in its pale beds. Ice sheets and other special biome rock are
-  left alone.
+  flat-lying beds with patchy coal seams. Young belts have folded beds
+  dipping about 15 degrees. Old belts have steep slabs of deep crust
+  (granite and diorite in games that have them). Rifts are tilted fault
+  blocks. Rocks that belong to a biome (sandstone, desert stone and
+  desert sandstone, silver sandstone) are only bedded under that biome:
+  deserts get red sandstone beds, cold deserts (silver sand over stone)
+  silver sandstone, and other biomes only rocks of no particular biome,
+  so in Minetest Game they keep just their coal seams. Ice sheets and
+  other special biome rock are left alone. Stratum ores a game ties to a
+  biome but lays in ordinary stone (Minetest Game's cold desert silver
+  sandstone) are left out, since a Lua mapgen cannot keep them to their
+  biome.
 - Ore veins follow the province, on top of the game's own ores: iron,
   copper and tin in young belts; gold, and deeper mese and diamond, in old
   belts, where erosion has brought the deep crust closer to the surface;
