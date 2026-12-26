@@ -381,6 +381,14 @@ active per player. The roar (`sounds/geoform_waterfall.ogg`) is generated
 noise. Turn it off with
 `waterfall_effects = false`.
 
+## Clouds
+
+The cloud base is set a third of the way up the world's tallest summit
+(about 2.5 km if the summits stand for the Himalaya; never below the
+engine's 120), so hills and most ranges stay below the clouds and the
+high peaks rise through them. `cloud_height` sets it by hand, or `-1`
+leaves the clouds alone.
+
 ## Earthquakes and springs
 
 On seismic ground (young mountain belts, rifts and volcanic provinces,

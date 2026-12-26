@@ -304,6 +304,12 @@ geoform_world_map (World Map item) bool true
 # off coastal cliffs), bigger and louder for taller falls. Only for
 # chunks generated with this on.
 geoform_waterfall_effects (Waterfall mist and sound) bool true
+# Cloud base height (y). 0 = automatic: a third of the way up the world's
+# tallest summit (about 2.5 km on a world whose summits stand for the
+# Himalaya), so the hills stay below the clouds and the high peaks rise
+# through them; never below 120. -1 leaves the clouds to the engine and
+# other mods.
+geoform_cloud_height (Cloud height) int 0 -1 31000
 # Earthquakes on seismic ground (young mountain belts, rifts and volcanic
 # provinces): now and then the ground trembles for a few seconds, with a
 # low rumble and dust. Nothing is moved or broken.

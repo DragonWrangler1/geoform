@@ -421,3 +421,5 @@ dofile(modpath .. "/worldmap.lua")
 dofile(modpath .. "/falls.lua")
 -- Earthquakes on seismic ground, and the springs they open.
 dofile(modpath .. "/quakes.lua")
+-- Cloud base above the hills, a third of the way up the tallest summit.
+dofile(modpath .. "/clouds.lua")
