@@ -978,13 +978,16 @@ local SN, SD, SHT, SHU, SL, SL2 = {}, {}, {}, {}, {}, {}
 -- shore, near rivers and near other water), then roughened a little up and
 -- down. Water follows: below the lake level is lake, above is dry.
 local LAKE_SHORES = CONF.get_bool("lake_shores", true)
-local shore_maps = {}
+-- noise maps by area size; also .sws (water level before the warp) and
+-- .smod (columns the warp changed)
+local shore_maps = {sws = {}, smod = {}}
 local SHX, SHZ, SHN, SHN2 = {}, {}, {}, {}
 local LLV, LLV2, SHH, SDS, OTH, OTH2 = {}, {}, {}, {}, {}, {}
 local SHORE_BAND = 26
 local SHORE_WARP = 16
 local function lake_shores(x0, z0, nx, nz, H, WS, RD, sea)
 	local n = nx * nz
+	local SWS, SMOD = shore_maps.sws, shore_maps.smod
 	local any = false
 	for j = 1, n do
 		local w = floor(WS[j])
@@ -1031,6 +1034,8 @@ local function lake_shores(x0, z0, nx, nz, H, WS, RD, sea)
 		SDS[j] = 1e9
 		OTH[j] = wet and (not L or w ~= L or RD[j] <= 1.5)
 		SHH[j] = H[j]
+		SWS[j] = WS[j]
+		SMOD[j] = false
 	end
 	for z = 1, nz - 2 do
 		local r = z * nx
@@ -1125,7 +1130,9 @@ local function lake_shores(x0, z0, nx, nz, H, WS, RD, sea)
 		for x = 0, nx - 1 do
 			local j = r + x + 1
 			local L = LLV[j]
-			if L and OTH2[j] > 3 then
+			-- (not on ground below the lake level that is not lake: that is
+			-- land beyond the lake's outlet, lower than the lake)
+			if L and OTH2[j] > 3 and not (SHH[j] < L and floor(SWS[j]) ~= L) then
 				-- fades out away from the shore and towards other water
 				local wgt = (1 - smoothstep(SHORE_BAND * 0.45, SHORE_BAND, SDS[j]))
 					* smoothstep(3, 16, OTH2[j])
@@ -1151,9 +1158,35 @@ local function lake_shores(x0, z0, nx, nz, H, WS, RD, sea)
 					local nh = floor(h + 0.5)
 					H[j] = nh
 					if nh < L then WS[j] = L else WS[j] = nh end
+					SMOD[j] = true
 				end
 			end
 		end
+	end
+	-- The lake must stay held in: a warped column holding lake water next
+	-- to lower dry ground would spill (a lake surface hanging over the
+	-- slope below its outlet). Such columns get their original ground and
+	-- water back, repeated until nothing spills; at worst the shore keeps
+	-- its unwarped shape.
+	for _ = 1, 2 * SHORE_BAND + 8 do
+		local changed = false
+		for z = 1, nz - 2 do
+			local r = z * nx
+			for x = 1, nx - 2 do
+				local j = r + x + 1
+				local L = LLV[j]
+				if SMOD[j] and floor(WS[j]) == L and H[j] < L then
+					for _, k in ipairs({j - 1, j + 1, j - nx, j + nx}) do
+						if H[k] < L and floor(WS[k]) < L then
+							H[j], WS[j], SMOD[j] = SHH[j], SWS[j], false
+							changed = true
+							break
+						end
+					end
+				end
+			end
+		end
+		if not changed then break end
 	end
 end
 
