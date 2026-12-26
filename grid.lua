@@ -63,6 +63,8 @@ end
 local X, Z, dem, lakes, dirs, rivers, offset_x, offset_z, geo, meta
 local ccan -- canyon depth map (nil in older worlds)
 local ccrag -- crag potential, 0..255: young, glaciated mountains (nil in older worlds)
+-- rock province per cell (geology.lua; nil in older worlds)
+local crock
 local cwup -- wettest humidity upstream of each cell, along the rivers
 local cheat, chum, crain -- climate maps (nil in worlds made before the climate model)
 local map_offset = {x = 0, z = 0}
@@ -90,6 +92,7 @@ local function load()
 	end
 	if maps.canyon then ccan = loader(maps.canyon, 1, false) end
 	if maps.crag then ccrag = loader(maps.crag, 1, false) end
+	if maps.rock then crock = loader(maps.rock, 1, false) end
 	if S.center then
 		map_offset.x = blocksize * X / 2
 		map_offset.z = blocksize * Z / 2
@@ -133,6 +136,27 @@ function G.climate(x0, z0, nx, nz, HEAT, HUM)
 			HUM[j] = h0 + (c + (d - c) * tx - h0) * tz
 		end
 	end
+end
+
+-- Rock province (see geology.lua): does this world have them?
+function G.has_rock()
+	if not loaded then load() end
+	return crock ~= nil
+end
+
+-- Rock province byte of the cell at a world position. The position is
+-- wobbled by up to ~11 nodes first, so province edges are irregular
+-- instead of following the grid.
+function G.rock_at(x, z)
+	if not loaded then load() end
+	if not crock then return 0 end
+	local wx = x + 11 * msin(z * 0.043 + 2.1 * msin(x * 0.017))
+	local wz = z + 11 * msin(x * 0.039 + 1.7 * msin(z * 0.021))
+	local ix = floor((wx + map_offset.x) / blocksize)
+	local iz = floor((wz + map_offset.z) / blocksize)
+	if ix < 0 then ix = 0 elseif ix > X - 1 then ix = X - 1 end
+	if iz < 0 then iz = 0 elseif iz > Z - 1 then iz = Z - 1 end
+	return crock[iz * X + ix + 1]
 end
 
 -- Grid cell -> world coordinates (cell corner, before offsets)

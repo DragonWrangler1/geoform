@@ -362,6 +362,14 @@ end
 
 local chunk_stamp = 0
 
+-- Bedrock layers and ore veins from the plate history (nil in worlds
+-- without rock provinces).
+local GEOL = MSET.geology and dofile(modpath .. "/geology.lua").new(T, resolve, c_stone,
+	c_volcanic, SEEDF, B_stone) or nil
+-- per chunk column: bedrock palette key and bed offset
+local GPROV, GOFF = {}, {}
+local STONE1 = {c_stone}
+
 -- Sliding-window (radius OH_R) min/max, van Herk/Gil-Werman, O(n).
 -- nl lines of n elements: line l starts at s0 + (l-1)*lstep, elements step
 -- by estep. Results go to the same index in dmin/dmax (either may be nil),
@@ -563,7 +571,7 @@ local K = {
 	OH_R = OH_R, c_air = c_air, CAVE_D0 = CAVE_D0, CAVE_T = CAVE_T, CAVE_D1 = CAVE_D1, CAVE_DI = CAVE_DI,
 	TUNNEL_T = TUNNEL_T, TUN_D0 = TUN_D0, TUN_DI = TUN_DI, added = added, c_ignore = c_ignore, DECORATE = DECORATE,
 	DECOS = DECOS, DLIST = DLIST, deco_stamp = deco_stamp, deco_nbuf = deco_nbuf, rnd = rnd, p2q = p2q,
-	schem_q = schem_q, p2buf = p2buf,
+	schem_q = schem_q, p2buf = p2buf, GEOL = GEOL, GPROV = GPROV, GOFF = GOFF, STONE1 = STONE1,
 }
 
 -- Ores with a biome list (MTG's dirt blobs: only where dirt is the
@@ -630,8 +638,9 @@ local function generate(vm, minp, maxp)
 		= K.CAVE_D0, K.CAVE_T, K.CAVE_D1, K.CAVE_DI, K.TUNNEL_T, K.TUN_D0, K.TUN_DI, K.added
 	local c_ignore, DECORATE, DECOS, DLIST, deco_stamp, deco_nbuf, rnd, p2q
 		= K.c_ignore, K.DECORATE, K.DECOS, K.DLIST, K.deco_stamp, K.deco_nbuf, K.rnd, K.p2q
-	local schem_q, p2buf
-		= K.schem_q, K.p2buf
+	local schem_q, p2buf, GPROV, GOFF, STONE1
+		= K.schem_q, K.p2buf, K.GPROV, K.GOFF, K.STONE1
+	local GPAL, GPLEN = K.GEOL and K.GEOL.PAL, K.GEOL and K.GEOL.PLEN
 	if not deco_ready then compile_decorations() end
 
 	local sx, sy, sz = maxp.x - minp.x + 1, maxp.y - minp.y + 1, maxp.z - minp.z + 1
@@ -658,6 +667,7 @@ local function generate(vm, minp, maxp)
 		col_top_max, col_top_min = floor(hmax), floor(hmin)
 		col_water_max = max(SEA, wmax)
 		col_oh_max, col_oh_any = -1e9, false
+		if K.GEOL then K.GEOL.prepare(minp.x, minp.z, sx, sz, GPROV, GOFF) end
 		if OVERHANGS then
 			col_oh_any, col_oh_max = overhang_prepass(sx, sz, bx, bz)
 		end
@@ -829,6 +839,20 @@ local function generate(vm, minp, maxp)
 				dfill = dfill > 1 and 1 or dfill -- thin mountain soil
 			end
 			local soil_lo = top - dtop - dfill
+			-- bedrock beds (volcanic rock keeps its own)
+			-- (a single-entry palette, the stone, where nothing is layered)
+			local pal, plen, poff = STONE1, 1, 0
+			if GPAL and stone ~= c_volcanic then
+				local pp = GPAL[stone]
+				if pp then
+					local pv = GPROV[ci]
+					pal, plen, poff = pp[pv], GPLEN[stone][pv], GOFF[ci]
+				else
+					STONE1[1] = stone
+				end
+			else
+				STONE1[1] = stone
+			end
 			local top_lo = top - dtop
 
 			local water = (river and wl > SEA) and B_rwater[b] or B_water[b]
@@ -888,7 +912,7 @@ local function generate(vm, minp, maxp)
 						local node
 						if y > top_lo then node = ctop
 						elseif y > soil_lo then node = cfill
-						else node = stone end
+						else node = pal[(y + poff) % plen + 1] end
 						if wsolid == false and y <= cave_cap then
 							node = c_air -- undercut
 							if y == top then CARVED[ci] = true end
@@ -1093,6 +1117,9 @@ local function generate(vm, minp, maxp)
 	end
 
 	if PROFILE then lap(5) end
+	if K.GEOL and minp.y <= top_max then
+		K.GEOL.veins(data, emin, ystride, zstride, minp, maxp, top_max)
+	end
 	vm:set_data(data)
 	-- param2 is only read/written when this chunk actually needs it.
 	if np2 > 0 then

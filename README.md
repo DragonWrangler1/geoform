@@ -293,6 +293,28 @@ Geology reaches the blocks:
   gap and fills exactly the basin up to its shoreline. A crater with a
   broken rim stays dry.
 
+Bedrock and ores (`geology`; off in worlds made before it existed):
+- Pregeneration gives every grid cell a rock province from the plate
+  model: sedimentary basin (lowlands, plains and closed basins), young
+  mountain belt, old worn-down belt, rift, volcanic province, oceanic
+  crust or stable craton. Province edges are wobbled so they don't follow
+  the grid.
+- Below the soil the rock is layered to suit the province. Basins have
+  flat-lying sandstone beds with patchy coal seams. Young belts have
+  folded beds dipping about 15 degrees. Old belts have steep slabs of
+  deep crust (granite and diorite in games that have them, desert stone
+  otherwise). Rifts are tilted fault blocks. Desert stone takes red
+  sandstone in its pale beds. Ice sheets and other special biome rock are
+  left alone.
+- Ore veins follow the province, on top of the game's own ores: iron,
+  copper and tin in young belts; gold, and deeper mese and diamond, in old
+  belts, where erosion has brought the deep crust closer to the surface;
+  copper and obsidian in rifts; gold, obsidian and mese around volcanoes;
+  coal and bog iron in basins. A vein only replaces rock, never soil,
+  water or cave air.
+- Only rocks and ores the game has are used, so it works with Minetest
+  Game, Mineclonia and others. It costs no measurable mapgen time.
+
 Overhangs:
 - On steep ground the surface is reshaped in 3D: each node checks the
   height of a spot up to 7 nodes to the side, chosen by smooth 3D noise.

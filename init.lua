@@ -76,6 +76,8 @@ local pre_cycle = wconf:get("grid_x_size") ~= nil and wconf:get("cycle_length") 
 -- Worlds made before the planet came from the seed keep their planet
 -- setting (written in their conf).
 local pre_planet = wconf:get("grid_x_size") ~= nil and wconf:get("planet_from_seed") == nil
+-- Worlds made before rock provinces have none (their grid has no rock map).
+local pre_geology = wconf:get("grid_x_size") ~= nil and wconf:get("geology") == nil
 local function seed_time()
 	local str = tostring(core.get_mapgen_setting("seed") or "0")
 	local n = 0
@@ -122,6 +124,8 @@ local S = {
 	-- a biome that names no top, filler or riverbed node gets stone, as in
 	-- the engine's own mapgens (older worlds: grass, dirt and sand)
 	biome_defaults = setting("biome_defaults", not pre_biome_defaults, pre_biome_defaults),
+	-- bedrock layers and ore veins that follow the plate history
+	geology = setting("geology", not pre_geology, pre_geology),
 	-- plate cycle in seeds (0: free-running history)
 	cycle_length = setting("cycle_length", pre_cycle and 0 or 2000, pre_cycle),
 	plates = setting("plates", 40),
@@ -192,7 +196,7 @@ geoform.settings = S
 
 local MAPS = {"dem", "lakes", "dirs", "rivers", "offset_x", "offset_y", "geo", "plate"}
 -- Worlds made before the climate model have no climate maps.
-local OPTIONAL_MAPS = {"heat", "humidity", "rain", "canyon", "wetup", "crag"}
+local OPTIONAL_MAPS = {"heat", "humidity", "rain", "canyon", "wetup", "crag", "rock"}
 
 local function read_file(path)
 	local f = io.open(path, "rb")
