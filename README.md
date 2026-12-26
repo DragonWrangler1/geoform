@@ -8,7 +8,7 @@ uplift, river erosion, hillslope diffusion and isostasy. This mod adds a
 
 ![A mountain lake with snowy peaks reflected in the water](screenshots/mountain_lake.jpg)
 
-In-game shots from five worlds, taken at 18:00 with shaders on.
+In-game shots from five worlds with shaders on, most at 18:00.
 Seeds 1999 and 1375 are two moments of one plate history; seed 12500
 is the next planet (see [plates and their history](#how-a-world-is-made)).
 
@@ -22,6 +22,12 @@ is the next planet (see [plates and their history](#how-a-world-is-made)).
 | Seed 1375 | Seed 600, `canyons = 2`, `relief_scale = 0.8` |
 | ![A wall of snowy mountains cut by streams](screenshots/snowy_range.jpg) | ![A still sea with low islands on the horizon](screenshots/still_sea.jpg) |
 | Seed 1999 | Seed 7300, `heat_mean = 65` |
+| ![The frozen lake at 19:00, the last light on the peaks](screenshots/dusk_lake.jpg) | ![The same lake at midnight under the Milky Way](screenshots/night_lake.jpg) |
+| Seed 600 at 19:00 | Seed 600 at midnight, clear sky |
+
+![A waterfall at the head of the gorge it has cut back into the rock](screenshots/waterfall_gorge.jpg)
+
+A waterfall at the head of its gorge (seed 1999).
 
 The preview tool draws a whole world before you play it. Seed 1999 with
 default settings: relief, yearly rain (westerly winds, rain shadows
