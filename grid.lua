@@ -438,7 +438,12 @@ local function heightmaps(minp, maxp, th, lh, gh, rh, rwh, cdh, wuh)
 				local slope_z = xf * (v[3] - v[2]) + (1 - xf) * (v[4] - v[1]) < 0
 				local lake_id
 				if slope_x then lake_id = slope_z and 3 or 2 else lake_id = slope_z and 4 or 1 end
-				local lake = max(floor(poly.lake[lake_id]), terrain)
+				-- Water from the chosen corner only if it holds a lake there. A
+				-- dry corner's lake level is its own ground height, which on a
+				-- twisted cell (a spike at that corner) can stand above the
+				-- terrain here and would leave water standing on the slope.
+				local pl = poly.lake[lake_id]
+				local lake = pl > poly.dem[lake_id] and max(floor(pl), terrain) or terrain
 				local cv = poly.can
 				if cv and rh then
 					-- canyon depth here: linear between corners, but a step
