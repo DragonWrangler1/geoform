@@ -21,6 +21,7 @@ local function world_file(new, old)
 	return worldpath .. "/" .. new
 end
 local datapath = world_file("geoform/", "tectonic_rivers/")
+geoform.datapath = datapath
 
 if core.get_mapgen_setting("mg_name") ~= "singlenode" then
 	core.set_mapgen_setting("mg_name", "singlenode", true)
@@ -406,3 +407,6 @@ core.register_on_respawnplayer(function(player)
 	end
 	return place(player)
 end)
+
+-- World Map item (after the grid loader above, which it needs).
+dofile(modpath .. "/worldmap.lua")

@@ -279,3 +279,9 @@ geoform_delta_share (Delta share) float 0.5 0.0 1.0
 # Pools, channels and marsh plants in wetlands, at map time (the deltas
 # themselves are part of the world grid).
 geoform_marshes (Marsh detail) bool true
+[World map]
+# World Map item: the whole world drawn from the grid (relief, seas,
+# lakes, rivers, climate) with your position, and fog over the parts you
+# have not explored yet. Craft it from eight paper around a mese crystal
+# fragment (or a compass, redstone or an iron ingot, whatever the game has).
+geoform_world_map (World Map item) bool true

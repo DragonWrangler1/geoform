@@ -350,6 +350,22 @@ Caves:
   bed and 4 nodes below the bed of a wet neighbouring column. Near a river
   bank they also stay up to 12 nodes under the surface.
 
+## World Map
+
+The **World Map** item (`geoform:world_map`) shows the whole world as the
+grid draws it: relief shading, seas by depth, lakes, rivers and land
+coloured by climate, with snow on the high peaks. A red marker shows
+where you are; **Region** zooms into the sixteenth of the world you are
+in. Places you have not been yet stay under parchment: the map remembers
+every part of the world you have walked within about half a kilometre
+of, separately for each player. Players with the `server` privilege see
+the whole map without fog.
+
+Craft it from eight paper around a mese crystal fragment (in other games:
+a compass, redstone or an iron ingot, whichever the game has). The image
+is drawn once per world (well under a second) and kept in the world's
+grid folder. `world_map = false` turns the item off.
+
 ## Performance
 
 The default map covers the whole Luanti world: a 2062×2062 grid with 30
