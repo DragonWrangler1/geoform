@@ -573,6 +573,18 @@ local active_volcanoes
 local function volcanoes()
 	if active_volcanoes then return active_volcanoes end
 	active_volcanoes = {}
+	-- Biome heat lost per node of height, as the mapgen has it. Below heat
+	-- 35 at the summit the snowy biomes take the upper flanks (Minetest
+	-- Game: icesheet, tundra, snowy grassland and taiga are 0-25, the
+	-- nearest snow-free one 45), and lava creeks would run over snow and ice.
+	local chill = (S.alpine_snow and (tonumber(CONF.get("alpine_chill")) or 0.24)
+		or (tonumber(CONF.get("altitude_chill")) or 0.06)) / S.vscale
+	local function icy(v, vo)
+		if not cheat then return false end
+		local peak = height_at(vo.x, vo.z)
+		local heat = cheat[index(v.x, v.y)] - 50 - max(peak - G.sea - 20, 0) * chill
+		return heat < 35
+	end
 	for _, v in ipairs(meta.volcanoes or {}) do
 		if v.active then
 			local wx, wz = G.cell_to_world(v.x, v.y)
@@ -600,7 +612,8 @@ local function volcanoes()
 			vo.ngully = max(8, floor(R / 40))
 			vo.seed = (vo.x * 92821 + vo.z * 68917) % 4294967296
 			-- some volcanoes run lava down their creek beds instead of water
-			vo.lava_creeks = S.lava_creeks and r(20) < 0.35 or nil
+			-- (not where the upper flanks are under snow and ice)
+			vo.lava_creeks = S.lava_creeks and r(20) < 0.35 and not icy(v, vo) or nil
 			if vo.lava_creeks then
 				-- lakes and sea near the creeks (grid cells, so every chunk
 				-- agrees): lava keeps well away from them

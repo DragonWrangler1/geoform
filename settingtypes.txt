@@ -234,6 +234,7 @@ geoform_lake_evaporation (Lake evaporation) float 3.0 0.0 20.0
 
 # Some active volcanoes have lava running down the creek beds on their
 # upper flanks (with a dry stretch below, before the water comes back).
+# Not on volcanoes whose upper flanks are under snow and ice.
 # (Off in worlds made before this existed.)
 geoform_lava_creeks (Lava creeks on volcanoes) bool true
 

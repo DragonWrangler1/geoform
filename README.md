@@ -117,7 +117,8 @@ mods are required.
      island chains grow longer, their older islands worn and sunk. Some
      active volcanoes run lava down the creeks on their upper flanks,
      with a dry stretch below before the water comes back
-     (`lava_creeks`).
+     (`lava_creeks`); never where the upper flanks are under snow and
+     ice.
    - Worlds made before the timeline keep their seed-based layout:
      warped Voronoi plates with 1 to 4 continents placed apart
      (`continent_layout = continents`), or land spread over the map
