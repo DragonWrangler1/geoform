@@ -315,6 +315,25 @@ Bedrock and ores (`geology`; off in worlds made before it existed):
 - Only rocks and ores the game has are used, so it works with Minetest
   Game, Mineclonia and others. It costs no measurable mapgen time.
 
+Deltas and marshes (`wetlands`; off in worlds made before it existed):
+- A share of the large rivers that reach the open ocean (`delta_share`,
+  half by default; never into lakes or basins below sea level) build a
+  delta: a fan of low land, up to about 400 nodes out from the mouth,
+  raised over the sea floor where it is less than 30 nodes deep. The
+  shelf shapes the delta, and a river with a delta has its estuary filled
+  back in. At map time the fan is cut by branching channels at sea level.
+- Deltas are added to the finished landscape, after the canyons are
+  placed, and the rivers are re-routed only where they changed the
+  ground. So turning them on leaves the rest of the world, its canyons
+  and their waterfalls included, as it would be without.
+- Low flat ground beside large rivers (the floodplain, up to four cells
+  out and a few nodes above the river), low coastal flats and deltas
+  become marshes in humid climates. Dry country has none, so a desert
+  delta is bare land and channels.
+- Marshes get shallow pools, one node deep and always held in by the
+  ground around them, with water lilies on some and reeds (papyrus or
+  sugar cane) along the water.
+
 Overhangs:
 - On steep ground the surface is reshaped in 3D: each node checks the
   height of a spot up to 7 nodes to the side, chosen by smooth 3D noise.

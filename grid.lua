@@ -63,8 +63,9 @@ end
 local X, Z, dem, lakes, dirs, rivers, offset_x, offset_z, geo, meta
 local ccan -- canyon depth map (nil in older worlds)
 local ccrag -- crag potential, 0..255: young, glaciated mountains (nil in older worlds)
--- rock province per cell (geology.lua; nil in older worlds)
-local crock
+-- rock province per cell (geology.lua) and marsh wetness per cell (nil in
+-- older worlds)
+local crock, cwet
 local cwup -- wettest humidity upstream of each cell, along the rivers
 local cheat, chum, crain -- climate maps (nil in worlds made before the climate model)
 local map_offset = {x = 0, z = 0}
@@ -93,6 +94,7 @@ local function load()
 	if maps.canyon then ccan = loader(maps.canyon, 1, false) end
 	if maps.crag then ccrag = loader(maps.crag, 1, false) end
 	if maps.rock then crock = loader(maps.rock, 1, false) end
+	if maps.wet then cwet = loader(maps.wet, 1, false) end
 	if S.center then
 		map_offset.x = blocksize * X / 2
 		map_offset.z = blocksize * Z / 2
@@ -157,6 +159,43 @@ function G.rock_at(x, z)
 	if ix < 0 then ix = 0 elseif ix > X - 1 then ix = X - 1 end
 	if iz < 0 then iz = 0 elseif iz > Z - 1 then iz = Z - 1 end
 	return crock[iz * X + ix + 1]
+end
+
+-- Marsh wetness (0..1) and delta fan share (0..1) for an nx*nz area at
+-- x0,z0, x fastest, bilinear between grid points. Returns whether any of
+-- it is wet or on a delta (false in worlds without the wetness map).
+function G.wetness(x0, z0, nx, nz, OUT, DELTA)
+	if not loaded then load() end
+	if not cwet then return false end
+	local inv = 1 / blocksize
+	local j, any = 0, false
+	for z = z0, z0 + nz - 1 do
+		local fz = (z + map_offset.z) * inv - 0.5
+		local iz = floor(fz)
+		local tz = fz - iz
+		if iz < 0 then iz, tz = 0, 0 elseif iz > Z - 2 then iz, tz = Z - 2, 1 end
+		local r0, r1 = iz * X + 1, (iz + 1) * X + 1
+		for x = x0, x0 + nx - 1 do
+			local fx = (x + map_offset.x) * inv - 0.5
+			local ix = floor(fx)
+			local tx = fx - ix
+			if ix < 0 then ix, tx = 0, 0 elseif ix > X - 2 then ix, tx = X - 2, 1 end
+			local a, b = cwet[r0 + ix], cwet[r0 + ix + 1]
+			local c, d = cwet[r1 + ix], cwet[r1 + ix + 1]
+			-- (bit 128: delta fan; low 7 bits: wetness)
+			local da, db, dc, dd = a >= 128 and 1 or 0, b >= 128 and 1 or 0,
+				c >= 128 and 1 or 0, d >= 128 and 1 or 0
+			a, b, c, d = a % 128, b % 128, c % 128, d % 128
+			local h0 = a + (b - a) * tx
+			local v = (h0 + (c + (d - c) * tx - h0) * tz) * (1 / 127)
+			h0 = da + (db - da) * tx
+			local dv = h0 + (dc + (dd - dc) * tx - h0) * tz
+			j = j + 1
+			OUT[j], DELTA[j] = v, dv
+			if v > 0.05 or dv > 0.05 then any = true end
+		end
+	end
+	return any
 end
 
 -- Grid cell -> world coordinates (cell corner, before offsets)

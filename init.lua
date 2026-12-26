@@ -78,6 +78,7 @@ local pre_cycle = wconf:get("grid_x_size") ~= nil and wconf:get("cycle_length") 
 local pre_planet = wconf:get("grid_x_size") ~= nil and wconf:get("planet_from_seed") == nil
 -- Worlds made before rock provinces have none (their grid has no rock map).
 local pre_geology = wconf:get("grid_x_size") ~= nil and wconf:get("geology") == nil
+local pre_wetlands = wconf:get("grid_x_size") ~= nil and wconf:get("wetlands") == nil
 local function seed_time()
 	local str = tostring(core.get_mapgen_setting("seed") or "0")
 	local n = 0
@@ -126,6 +127,9 @@ local S = {
 	biome_defaults = setting("biome_defaults", not pre_biome_defaults, pre_biome_defaults),
 	-- bedrock layers and ore veins that follow the plate history
 	geology = setting("geology", not pre_geology, pre_geology),
+	-- river deltas, and marshes on floodplains, low coasts and deltas
+	wetlands = setting("wetlands", not pre_wetlands, pre_wetlands),
+	delta_share = setting("delta_share", 0.5),
 	-- plate cycle in seeds (0: free-running history)
 	cycle_length = setting("cycle_length", pre_cycle and 0 or 2000, pre_cycle),
 	plates = setting("plates", 40),
@@ -196,7 +200,7 @@ geoform.settings = S
 
 local MAPS = {"dem", "lakes", "dirs", "rivers", "offset_x", "offset_y", "geo", "plate"}
 -- Worlds made before the climate model have no climate maps.
-local OPTIONAL_MAPS = {"heat", "humidity", "rain", "canyon", "wetup", "crag", "rock"}
+local OPTIONAL_MAPS = {"heat", "humidity", "rain", "canyon", "wetup", "crag", "rock", "wet"}
 
 local function read_file(path)
 	local f = io.open(path, "rb")

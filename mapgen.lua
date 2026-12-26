@@ -344,6 +344,8 @@ local CAP, WBED = {}, {}
 -- shifted surface can reach. Window min/max rows are scratch.
 local OW, OLO, OHI, RMIN, RMAX = {}, {}, {}, {}, {}
 local col_oh_max, col_oh_any = -1e9, false
+-- which surface features reach into this column of chunks
+local COLF = {marsh = false}
 local warp_maps, warp_sx, wbuf1, wbuf2 = nil, nil, {}, {}
 local added = {} -- data indices of overhang rock placed in this chunk
 
@@ -361,6 +363,14 @@ local function rnd(x, z, k)
 end
 
 local chunk_stamp = 0
+
+-- Surface features added on top of the fill (mapgen_features.lua).
+local FEAT = dofile(modpath .. "/mapgen_features.lua")({
+	T = T, H = H, WS = WS, GEO = GEO, TOP = TOP, WL = WL, CARVED = CARVED,
+	BD = BD, SEA = SEA, NOWATER = NOWATER, rnd = rnd, resolve = resolve,
+	CONF = CONF, MSET = MSET, c_air = c_air, c_stone = c_stone, c_gravel = c_gravel,
+	c_snow = c_snow,
+})
 
 -- Bedrock layers and ore veins from the plate history (nil in worlds
 -- without rock provinces).
@@ -572,6 +582,7 @@ local K = {
 	TUNNEL_T = TUNNEL_T, TUN_D0 = TUN_D0, TUN_DI = TUN_DI, added = added, c_ignore = c_ignore, DECORATE = DECORATE,
 	DECOS = DECOS, DLIST = DLIST, deco_stamp = deco_stamp, deco_nbuf = deco_nbuf, rnd = rnd, p2q = p2q,
 	schem_q = schem_q, p2buf = p2buf, GEOL = GEOL, GPROV = GPROV, GOFF = GOFF, STONE1 = STONE1,
+	FEAT = FEAT, COLF = COLF,
 }
 
 -- Ores with a biome list (MTG's dirt blobs: only where dirt is the
@@ -667,6 +678,8 @@ local function generate(vm, minp, maxp)
 		col_top_max, col_top_min = floor(hmax), floor(hmin)
 		col_water_max = max(SEA, wmax)
 		col_oh_max, col_oh_any = -1e9, false
+		local COLF = K.COLF
+		COLF.marsh = K.FEAT.WETLANDS and K.FEAT.marsh_prepass(minp.x - BD, minp.z - BD, bx, bz)
 		if K.GEOL then K.GEOL.prepare(minp.x, minp.z, sx, sz, GPROV, GOFF) end
 		if OVERHANGS then
 			col_oh_any, col_oh_max = overhang_prepass(sx, sz, bx, bz)
@@ -1114,6 +1127,11 @@ local function generate(vm, minp, maxp)
 				end
 			end
 		end
+	end
+
+	local FEAT, COLF = K.FEAT, K.COLF
+	if COLF.marsh and minp.y <= top_max + 1 then
+		FEAT.marsh_plants(data, minp, maxp, emin, ystride, zstride, bx)
 	end
 
 	if PROFILE then lap(5) end

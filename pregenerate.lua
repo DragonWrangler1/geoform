@@ -320,10 +320,11 @@ local function pregenerate()
 			model:flow()
 		end
 	end
-	-- Large rivers end in estuaries.
+	-- Large rivers end in estuaries (recorded: a delta may fill one in).
+	local estuary_cells = {}
 	if S.estuaries then
 		local fmin = math.floor(2.5e6 / (S.blocksize * S.blocksize))
-		log(("%d estuaries"):format(post.estuaries(model, S.sea_level, fmin)))
+		log(("%d estuaries"):format(post.estuaries(model, S.sea_level, fmin, {record = estuary_cells})))
 		model:flow()
 	end
 	-- Fewer, larger rivers reach the sea.
@@ -445,6 +446,27 @@ local function pregenerate()
 		log(("%d canyons"):format(placed))
 	end
 
+	-- Deltas reshape the finished landscape, after everything that depends
+	-- on the exact river network (canyons above all: they are chosen among
+	-- all large upland rivers, so any change to the rivers anywhere would
+	-- move them all). The rivers are then re-routed only where the ground
+	-- changed (model:reflow), drawing no random numbers.
+	-- Some large rivers have built deltas out into a shallow sea (the open
+	-- ocean only, not lakes or basins below sea level).
+	local delta_mark = {}
+	if S.wetlands then
+		local fmin = math.floor(2.5e6 / (S.blocksize * S.blocksize))
+		local where = {}
+		log(("%d deltas"):format(post.deltas(model, S.sea_level, fmin, S.delta_share, seed32, delta_mark, where,
+			S.blocksize, estuary_cells)))
+		local off_x = S.center and S.blocksize * X / 2 or 0
+		local off_z = S.center and S.blocksize * Y / 2 or 0
+		for k = 1, math.min(#where, 5) do
+			log(("delta at %d,%d"):format(where[k][1] * S.blocksize - off_x, where[k][2] * S.blocksize - off_z))
+		end
+		model:reflow()
+	end
+
 	local offset_x, offset_y = twist(model.dirs, model.rivers, 5)
 	for i = 1, N do
 		offset_x[i] = math.min(math.max(offset_x[i] * 256, -128), 127)
@@ -531,6 +553,19 @@ local function pregenerate()
 		for i = 1, N do heat[i] = heat[i] + 50 end
 		maps.heat = pack(heat, 1, false)
 		maps.humidity = pack(hum, 1, false)
+		-- Marshes: floodplains, low coasts and deltas.
+		if S.wetlands then
+			local fbig = math.floor(1e6 / (S.blocksize * S.blocksize))
+			local wet = post.wetlands(model, S.sea_level, fbig, hum, delta_mark, S.vscale)
+			local nw = 0
+			-- marsh wetness in the low 7 bits, bit 128: on a delta fan
+			for i = 1, N do
+				if wet[i] > 0.05 then nw = nw + 1 end
+				wet[i] = math.floor(wet[i] * 127 + 0.5) + (delta_mark[i] and 128 or 0)
+			end
+			maps.wet = pack(wet, 1, false)
+			log(("wetlands: %d cells"):format(nw))
+		end
 		maps.rain = pack((function()
 			local r = {}
 			for i = 1, N do r[i] = model.rain[i] * 50 end -- 50 = average

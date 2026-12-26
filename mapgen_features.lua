@@ -1,0 +1,110 @@
+-- geoform/mapgen_features.lua
+-- Surface features the mapgen adds on top of the terrain fill. Loaded by
+-- mapgen.lua, which passes its shared column arrays and helpers in C.
+--   marshes: pools and delta channels before the fill, reeds and lilies after
+
+return function(C)
+	local T, H, WS, GEO, TOP, WL, CARVED = C.T, C.H, C.WS, C.GEO, C.TOP, C.WL, C.CARVED
+	local BD, SEA, NOWATER, rnd, resolve = C.BD, C.SEA, C.NOWATER, C.rnd, C.resolve
+	local CONF, MSET = C.CONF, C.MSET
+	local c_air, c_stone, c_gravel, c_snow = C.c_air, C.c_stone, C.c_gravel, C.c_snow
+	local floor, ceil, band = math.floor, math.ceil, bit.band
+
+	----------------------------------------------------------------------------
+	-- Marshes (wetlands): on floodplains, low coasts and deltas the ground gets
+	-- shallow pools, and on deltas branching channels at sea level. Done by
+	-- lowering the column heights and setting a water level before the fill,
+	-- so soil, caves and water all follow. Reeds and lilies are added after.
+	----------------------------------------------------------------------------
+
+	local WETLANDS = MSET.wetlands and CONF.get_bool("marshes", true)
+	local c_reed, c_lily
+	for _, n in ipairs({"default:papyrus", "mcl_core:reeds"}) do c_reed = c_reed or resolve(n) end
+	for _, n in ipairs({"flowers:waterlily_waving", "flowers:waterlily", "mcl_flowers:waterlily"}) do
+		c_lily = c_lily or resolve(n)
+	end
+	local WETB, DELB, HT = {}, {}, {}
+	local MARSH = {} -- per bordered column: 0, 1 = pool, 2 = channel
+	local marsh_maps, marsh_bx, mbuf1, mbuf2 = nil, nil, {}, {}
+
+	local function marsh_prepass(x0, z0, bx, bz)
+		local nb = bx * bz
+		for j = 1, nb do MARSH[j] = 0 end
+		if not T.wetness(x0, z0, bx, bz, WETB, DELB) then return false end
+		if marsh_bx ~= bx then
+			marsh_bx = bx
+			local size = {x = bx, y = bz, z = 1}
+			marsh_maps = {
+				ValueNoiseMap({offset = 0, scale = 1, spread = {x = 9, y = 9, z = 9},
+					seed = 77101 + T.seed_offset, octaves = 2, persistence = 0.5, lacunarity = 2.0}, size),
+				ValueNoiseMap({offset = 0, scale = 1, spread = {x = 70, y = 70, z = 70},
+					seed = 50923 + T.seed_offset, octaves = 2, persistence = 0.4, lacunarity = 2.0}, size),
+			}
+		end
+		local p2 = {x = x0, y = z0}
+		marsh_maps[1]:get_2d_map_flat(p2, mbuf1)
+		marsh_maps[2]:get_2d_map_flat(p2, mbuf2)
+		for j = 1, nb do HT[j] = floor(H[j]) end
+		local any = false
+		for zz = 1, bz - 2 do
+			for xx = 1, bx - 2 do
+				local j = zz * bx + xx + 1
+				local m, dl = WETB[j], DELB[j]
+				local t = HT[j]
+				local ws = WS[j]
+				if (m > 0.05 or dl > 0.5) and t >= SEA and (ws == NOWATER or floor(ws) <= t)
+						and band(GEO[j], 128) == 0 then
+					local ch = mbuf2[j]
+					if dl > 0.5 and t <= SEA + 2 and ch < 0.06 and ch > -0.06 then
+						-- delta channel, open to the sea
+						H[j] = SEA - 2
+						MARSH[j] = 2
+						any = true
+					elseif m > 0.05 and mbuf1[j] > 0.62 - 0.55 * m and HT[j - 1] >= t and HT[j + 1] >= t
+							and HT[j - bx] >= t and HT[j + bx] >= t then
+						-- a pool one node deep, held in by the ground around it
+						H[j] = t - 1
+						WS[j] = t + 0.5
+						MARSH[j] = 1
+						any = true
+					end
+				end
+			end
+		end
+		return any
+	end
+
+	-- Lilies on some pools, reeds on the ground beside marsh water.
+	local function marsh_plants(data, minp, maxp, emin, ystride, zstride, bx)
+		local ci = 0
+		local y0, y1 = minp.y, maxp.y
+		for z = minp.z, maxp.z do
+			for x = minp.x, maxp.x do
+				ci = ci + 1
+				local bi = (z - minp.z + BD) * bx + (x - minp.x) + BD + 1
+				local mk = MARSH[bi]
+				local top, wl = TOP[ci], WL[ci]
+				if mk == 1 then
+					if c_lily and wl + 1 >= y0 and wl + 1 <= y1 and rnd(x, z, 901) < 0.12 then
+						local v = (z - emin.z) * zstride + (wl + 1 - emin.y) * ystride + (x - emin.x) + 1
+						if data[v] == c_air then data[v] = c_lily end
+					end
+				elseif mk == 0 and c_reed and not CARVED[ci] and wl <= top
+						and (MARSH[bi - 1] > 0 or MARSH[bi + 1] > 0
+						or MARSH[bi - bx] > 0 or MARSH[bi + bx] > 0)
+						and rnd(x, z, 902) < 0.35 then
+					local hgt = 2 + floor(rnd(x, z, 903) * 2)
+					local v = (z - emin.z) * zstride + (top + 1 - emin.y) * ystride + (x - emin.x) + 1
+					for y = top + 1, top + hgt do
+						if y >= y0 and y <= y1 and data[v] == c_air then data[v] = c_reed end
+						v = v + ystride
+					end
+				end
+			end
+		end
+	end
+
+	return {
+		WETLANDS = WETLANDS, marsh_prepass = marsh_prepass, marsh_plants = marsh_plants,
+	}
+end

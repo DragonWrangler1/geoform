@@ -267,3 +267,15 @@ geoform_biome_defaults (Engine biome defaults) bool true
 # diamond come closer to the surface in old belts). Uses the rocks and ores
 # the game has. (Off in worlds made before this existed.)
 geoform_geology (Bedrock and ores from the plate history) bool true
+# Wetlands: some large rivers build a delta, a fan of low land, out over
+# the shallow sea at their mouth, crossed by branching channels. Low flat
+# ground beside large rivers, low coastal flats and deltas in humid
+# climates become marshes with shallow pools, reeds and water lilies.
+# (Off in worlds made before this existed.)
+geoform_wetlands (Deltas and marshes) bool true
+# Share of the large rivers reaching the open sea that build a delta
+# (where the sea in front is shallow enough). Takes effect for new worlds.
+geoform_delta_share (Delta share) float 0.5 0.0 1.0
+# Pools, channels and marsh plants in wetlands, at map time (the deltas
+# themselves are part of the world grid).
+geoform_marshes (Marsh detail) bool true
