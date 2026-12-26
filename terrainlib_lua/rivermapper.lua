@@ -63,6 +63,13 @@ local function flow_routing(dem, dirs, lakes, method, sea) -- 'dirs' and 'lakes'
 	-- are not resolved into basins (most of the work otherwise, and they
 	-- cannot change anything on land): ocean cells get no flow direction
 	-- and their own level as 'lakes'. Land comes out as without it.
+	-- geoform: method 'keep' re-routes after a local change of the
+	-- terrain. Each node keeps the direction it had in the previous
+	-- routing (passed in 'dirs') while that still leads downhill; other
+	-- nodes choose like 'semirandom', but from a hash of their position
+	-- instead of math.random. So rivers move only where the terrain
+	-- changed, and the random numbers used later stay the same.
+	local keep = method == 'keep'
 	method = method or 'semirandom'
 	local flow_local = flow_methods[method] or flow_local_semirandom
 
@@ -120,6 +127,10 @@ local function flow_routing(dem, dirs, lakes, method, sea) -- 'dirs' and 'lakes'
 	local nsing = 0
 	local random = math.random
 	local semirandom = flow_local == flow_local_semirandom
+	if keep then
+		random = nil
+		semirandom = true
+	end
 	for y=1, Y do
 		for x=1, X do
 			local zi = dem[i]
@@ -135,10 +146,20 @@ local function flow_routing(dem, dirs, lakes, method, sea) -- 'dirs' and 'lakes'
 				if y > 1 then local q = zi - dem[i-X]; if q > 0 then p3 = q end end
 				if x > 1 then local q = zi - dem[i-1]; if q > 0 then p4 = q end end
 				local sum = p1 + p2 + p3 + p4
-				if sum == 0 then
+				local old = keep and dirs[i]
+				if old and ((old == 1 and p1 > 0) or (old == 2 and p2 > 0)
+						or (old == 3 and p3 > 0) or (old == 4 and p4 > 0)) then
+					d = old
+				elseif sum == 0 then
 					d = 0
 				else
-					local r = random() * sum
+					local r
+					if keep then
+						-- position hash in [0, 1)
+						r = (i * 2654435761) % 4294967296 / 4294967296 * sum
+					else
+						r = random() * sum
+					end
 					if r < p1 then d = 1
 					else
 						r = r - p1

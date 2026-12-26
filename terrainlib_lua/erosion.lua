@@ -138,6 +138,15 @@ local function flow(model)
 	model.rivers = rivermapper.accumulate(model.dirs, model.rivers, model.rain)
 end
 
+-- Re-routes after a local change of the terrain: rivers keep their
+-- courses wherever the ground still leads them, and no random numbers are
+-- drawn (see method 'keep' in rivermapper.lua).
+local function reflow(model)
+	model.dirs, model.lakes = rivermapper.flow_routing(model.dem, model.dirs, model.lakes, 'keep',
+		model.params.ocean_outlet and model.params.sea_level or nil)
+	model.rivers = rivermapper.accumulate(model.dirs, model.rivers, model.rain)
+end
+
 local function uplift(model, time)
 	-- Raises the terrain according to uplift rate (model.params.uplift)
 	local dem = model.dem
@@ -286,6 +295,7 @@ local evol_model_mt = {
 	erode = erode,
 	diffuse = diffuse,
 	flow = flow,
+	reflow = reflow,
 	uplift = uplift,
 	noise = noise,
 	isostasy = isostasy,
