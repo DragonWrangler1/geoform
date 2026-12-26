@@ -228,6 +228,13 @@ Climate comes from the geography (computed with the grid, in under 1 s):
   have a plain north-to-south gradient (colder to the north). The game's heat/humidity
   noise only adds small local variation, so biomes follow the land, with
   deserts in rain shadows and forests on wet slopes.
+- **Coasts** (`land_coast_climate`; off in worlds made before it existed):
+  the climate model counts the sea as humid, and biome climate blends
+  between grid points 30 nodes apart, so every hot coast and river mouth
+  used to get a strip of rainforest and savanna, deserts included. Now
+  the sea near land takes the humidity of the nearest land: a desert
+  reaches the water as desert (sand beaches, desert sea floor), and wet
+  tropical coasts stay jungle.
 - Worlds made before the climate model keep their old noise-based biomes.
 - A biome that names no ground nodes is bare stone, as in the engine's own
   mapgens: Minetest Game's coldest heights (`tundra_highland`) are stone
@@ -358,8 +365,9 @@ Mesas and buttes (`mesas`; off in worlds made before it existed):
   caprock bed stands, a steeper slope through the softer rock, and a
   bench on top of each caprock, so the bands show in every cliff and the
   tops are level caprock under a skin of sand.
-- Mesas stand back from rivers, washes and lakes behind a flat floor, so
-  the washes run through canyons between them. A mesa top keeps the
+- Mesas stand back from rivers, washes, lakes and the sea behind a flat
+  floor, so the washes run through canyons between them and a desert
+  coast has a plain along the shore. A mesa top keeps the
   desert biome of the flats around it. It is worked out per column with
   the rest of the terrain, so it adds no pregeneration time and costs
   nothing outside deserts.

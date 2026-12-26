@@ -110,6 +110,42 @@ function G.has_climate()
 	return cheat ~= nil
 end
 
+-- Humidity of grid cell i. With land_coast_climate, a sea cell within 4
+-- cells of land takes the humidity of the nearest land instead of the
+-- climate model's fixed sea value (75), so a coast and the shallow sea off
+-- it share the land's climate: a desert reaches the water as desert, not
+-- through a strip of rainforest interpolated towards the sea.
+G.chum_cache, G.chum_n = {}, 0
+function G.cell_humidity(i)
+	if not S.land_coast_climate or dem[i] > G.sea then return chum[i] end
+	local v = G.chum_cache[i]
+	if v then return v end
+	local x, z = (i - 1) % X, floor((i - 1) / X)
+	v = chum[i]
+	for r = 1, 4 do
+		-- (the land cells of the ring at distance r, by the max norm)
+		local sum, n = 0, 0
+		for dz = -r, r do
+			local zz = z + dz
+			if zz >= 0 and zz < Z then
+				local step = (dz == -r or dz == r) and 1 or 2 * r
+				for dx = -r, r, step do
+					local xx = x + dx
+					if xx >= 0 and xx < X then
+						local k = zz * X + xx + 1
+						if dem[k] > G.sea then sum = sum + chum[k]; n = n + 1 end
+					end
+				end
+			end
+		end
+		if n > 0 then v = sum / n; break end
+	end
+	if G.chum_n > 200000 then G.chum_cache, G.chum_n = {}, 0 end
+	G.chum_cache[i] = v
+	G.chum_n = G.chum_n + 1
+	return v
+end
+
 -- Biome heat (sea level) and humidity for an nx*nz area at x0,z0, x
 -- fastest, bilinear between grid points.
 function G.climate(x0, z0, nx, nz, HEAT, HUM)
@@ -132,8 +168,9 @@ function G.climate(x0, z0, nx, nz, HEAT, HUM)
 			local h0 = a + (b - a) * tx
 			j = j + 1
 			HEAT[j] = h0 + (c + (d - c) * tx - h0) * tz - 50
-			a, b = chum[r0 + ix], chum[r0 + ix + 1]
-			c, d = chum[r1 + ix], chum[r1 + ix + 1]
+			local hu = G.cell_humidity
+			a, b = hu(r0 + ix), hu(r0 + ix + 1)
+			c, d = hu(r1 + ix), hu(r1 + ix + 1)
 			h0 = a + (b - a) * tx
 			HUM[j] = h0 + (c + (d - c) * tx - h0) * tz
 		end
@@ -1466,11 +1503,14 @@ end
 
 local CDW = {}
 -- Distance (nodes, chamfer) from each column to the nearest water column,
--- into CDW.
-local function water_distance(nx, nz, H, WS)
+-- into CDW. With sea given, ground below it counts as water too (the sea
+-- is filled by the mapgen, so WS does not show it), except closed basins.
+local function water_distance(nx, nz, H, WS, sea)
 	local n = nx * nz
 	local INF = 1e9
-	for j = 1, n do CDW[j] = (floor(WS[j]) > H[j]) and 0 or INF end
+	for j = 1, n do
+		CDW[j] = (floor(WS[j]) > H[j] or (sea and H[j] < sea and not INL[j])) and 0 or INF
+	end
 	local d1, d2 = 1, 1.4142
 	for z = 0, nz - 1 do
 		local r = z * nx
@@ -2467,7 +2507,8 @@ function MESA.shape(ex0, ez0, nx, nz, H, WS, RD, GEO, sea)
 	rotated_noise(np[1], 0.83, ex0, ez0, nx, nz, M)
 	rotated_noise(np[2], 1.71, ex0, ez0, nx, nz, T)
 	rotated_noise(np[3], 2.39, ex0, ez0, nx, nz, BU)
-	water_distance(nx, nz, H, WS)
+	-- (mesas stand back from the sea too, leaving a coastal plain)
+	water_distance(nx, nz, H, WS, sea)
 	-- The ground smoothed over about 50 nodes (box mean, from a summed
 	-- area table): mesa tops are level with it, plus their height, so each
 	-- is flat instead of following every rise of the ground beneath. It is

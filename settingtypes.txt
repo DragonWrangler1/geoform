@@ -198,6 +198,12 @@ geoform_heat_gradient (Equator-to-pole heat difference) float 80 0 120
 geoform_polar_climate (Cold at both poles) bool true
 # Share of the game's heat/humidity noise kept as local variation.
 geoform_climate_local_variation (Local climate variation) float 0.15 0 1
+# Coasts keep the climate of the land: the shallow sea takes the humidity
+# of the nearest land, so a desert reaches the water as desert. Off: the
+# sea counts as humid, and hot coasts (deserts too) get a strip of
+# rainforest and savanna along the shore and river mouths (the default in
+# worlds made before this existed).
+geoform_land_coast_climate (Coasts keep the land's climate) bool true
 
 [Erosion]
 geoform_river_erosion_coef (River erosion coefficient) float 0.5 0.0 10.0
