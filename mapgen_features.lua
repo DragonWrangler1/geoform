@@ -2,6 +2,7 @@
 -- Surface features the mapgen adds on top of the terrain fill. Loaded by
 -- mapgen.lua, which passes its shared column arrays and helpers in C.
 --   marshes: pools and delta channels before the fill, reeds and lilies after
+--   coral on atoll reefs
 
 return function(C)
 	local T, H, WS, GEO, TOP, WL, CARVED = C.T, C.H, C.WS, C.GEO, C.TOP, C.WL, C.CARVED
@@ -74,6 +75,44 @@ return function(C)
 		return any
 	end
 
+	-- Coral on atoll reefs: on the lagoon floor and reef front, from 2 to 14
+	-- nodes under water, the sand is partly coral blocks and rooted corals.
+	local CORAL_BLOCKS, CORAL_PLANTS = {}, {}
+	for _, n in ipairs({"default:coral_brown", "default:coral_orange", "default:coral_skeleton",
+			"mcl_ocean:tube_coral_block", "mcl_ocean:brain_coral_block", "mcl_ocean:fire_coral_block",
+			"mcl_ocean:horn_coral_block", "mcl_ocean:bubble_coral_block"}) do
+		local c = resolve(n)
+		if c then CORAL_BLOCKS[#CORAL_BLOCKS + 1] = c end
+	end
+	for _, n in ipairs({"default:coral_green", "default:coral_pink", "default:coral_cyan",
+			"mcl_ocean:tube_coral", "mcl_ocean:brain_coral", "mcl_ocean:fire_coral",
+			"mcl_ocean:horn_coral", "mcl_ocean:bubble_coral"}) do
+		local c = resolve(n)
+		if c then CORAL_PLANTS[#CORAL_PLANTS + 1] = c end
+	end
+
+	local function reef_corals(data, minp, maxp, emin, ystride, zstride, bx)
+		if #CORAL_BLOCKS == 0 and #CORAL_PLANTS == 0 then return end
+		local ci = 0
+		for z = minp.z, maxp.z do
+			for x = minp.x, maxp.x do
+				ci = ci + 1
+				local bi = (z - minp.z + BD) * bx + (x - minp.x) + BD + 1
+				local top, wl = TOP[ci], WL[ci]
+				if band(GEO[bi], 32) ~= 0 and top >= minp.y and top <= maxp.y
+						and top <= SEA - 2 and top >= SEA - 14 and wl > top and not CARVED[ci] then
+					local r = rnd(x, z, 911)
+					local v = (z - emin.z) * zstride + (top - emin.y) * ystride + (x - emin.x) + 1
+					if r < 0.18 and #CORAL_PLANTS > 0 then
+						data[v] = CORAL_PLANTS[1 + floor(rnd(z, x, 912) * #CORAL_PLANTS)]
+					elseif r < 0.40 and #CORAL_BLOCKS > 0 then
+						data[v] = CORAL_BLOCKS[1 + floor(rnd(z, x, 913) * #CORAL_BLOCKS)]
+					end
+				end
+			end
+		end
+	end
+
 	-- Lilies on some pools, reeds on the ground beside marsh water.
 	local function marsh_plants(data, minp, maxp, emin, ystride, zstride, bx)
 		local ci = 0
@@ -106,5 +145,6 @@ return function(C)
 
 	return {
 		WETLANDS = WETLANDS, marsh_prepass = marsh_prepass, marsh_plants = marsh_plants,
+		reef_corals = reef_corals,
 	}
 end

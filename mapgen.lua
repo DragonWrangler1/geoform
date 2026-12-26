@@ -345,7 +345,7 @@ local CAP, WBED = {}, {}
 local OW, OLO, OHI, RMIN, RMAX = {}, {}, {}, {}, {}
 local col_oh_max, col_oh_any = -1e9, false
 -- which surface features reach into this column of chunks
-local COLF = {marsh = false}
+local COLF = {marsh = false, reef = false}
 local warp_maps, warp_sx, wbuf1, wbuf2 = nil, nil, {}, {}
 local added = {} -- data indices of overhang rock placed in this chunk
 
@@ -583,6 +583,7 @@ local K = {
 	DECOS = DECOS, DLIST = DLIST, deco_stamp = deco_stamp, deco_nbuf = deco_nbuf, rnd = rnd, p2q = p2q,
 	schem_q = schem_q, p2buf = p2buf, GEOL = GEOL, GPROV = GPROV, GOFF = GOFF, STONE1 = STONE1,
 	FEAT = FEAT, COLF = COLF,
+	c_sand = c_sand,
 }
 
 -- Ores with a biome list (MTG's dirt blobs: only where dirt is the
@@ -680,6 +681,11 @@ local function generate(vm, minp, maxp)
 		col_oh_max, col_oh_any = -1e9, false
 		local COLF = K.COLF
 		COLF.marsh = K.FEAT.WETLANDS and K.FEAT.marsh_prepass(minp.x - BD, minp.z - BD, bx, bz)
+		COLF.reef = false
+		for j = 1, bx * bz do
+			local g = GEO[j]
+			if band(g, 32) ~= 0 then COLF.reef = true end
+		end
 		if K.GEOL then K.GEOL.prepare(minp.x, minp.z, sx, sz, GPROV, GOFF) end
 		if OVERHANGS then
 			col_oh_any, col_oh_max = overhang_prepass(sx, sz, bx, bz)
@@ -834,6 +840,10 @@ local function generate(vm, minp, maxp)
 				elseif band(g, GEO_CONE) ~= 0 and not wet then
 					-- volcano summit: ash and scoria, no soil
 					ctop, cfill, dfill = c_gravel, stone, 0
+				end
+				if band(g, 32) ~= 0 then
+					-- atoll: coral sand on the islets, reef flat and lagoon
+					ctop, cfill, dtop, dfill = K.c_sand, K.c_sand, 1, 3
 				end
 			end
 			local lava = c_lava and LAVA[bi]
@@ -1132,6 +1142,9 @@ local function generate(vm, minp, maxp)
 	local FEAT, COLF = K.FEAT, K.COLF
 	if COLF.marsh and minp.y <= top_max + 1 then
 		FEAT.marsh_plants(data, minp, maxp, emin, ystride, zstride, bx)
+	end
+	if COLF.reef and minp.y <= top_max then
+		FEAT.reef_corals(data, minp, maxp, emin, ystride, zstride, bx)
 	end
 
 	if PROFILE then lap(5) end

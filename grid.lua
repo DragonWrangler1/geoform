@@ -2070,6 +2070,81 @@ local function limit_heights(H, n)
 	end
 end
 
+-- Atolls (volcanoes flagged by pregeneration): the sunken summit becomes a
+-- shallow lagoon, ringed by a reef flat awash at sea level with sand islets
+-- on it, outside which the reef front drops away steeply. Reef columns are
+-- marked GEO_REEF (the mapgen puts sand and coral on them).
+G.GEO_REEF = 32
+local ATOLL = {}
+function ATOLL.within(ex0, ez0, x1, z1)
+	local atoll_list = ATOLL.list
+	if not atoll_list then
+		atoll_list = {}
+		ATOLL.list = atoll_list
+		for _, v in ipairs(meta.volcanoes or {}) do
+			if v.atoll then
+				local wx, wz = G.cell_to_world(v.x, v.y)
+				local R = min(max(v.r * blocksize * 0.42, 90), 600)
+				local a = {x = wx, z = wz, R = R, w = 10 + R * 0.04}
+				a.ext = R * 1.15 + a.w + 30
+				for k = 1, 4 do a[k] = hrand({x = floor(wx), z = floor(wz)}, 40 + k) * 6.2832 end
+				atoll_list[#atoll_list + 1] = a
+			end
+		end
+	end
+	local out = {}
+	for _, a in ipairs(atoll_list) do
+		if a.x + a.ext >= ex0 and a.x - a.ext <= x1 and a.z + a.ext >= ez0 and a.z - a.ext <= z1 then
+			out[#out + 1] = a
+		end
+	end
+	return out
+end
+
+function ATOLL.shape(a, ex0, ez0, enx, enz, EH, EWS, EGEO, sea)
+	local x0 = max(floor(a.x - a.ext), ex0)
+	local x1 = min(ceil(a.x + a.ext), ex0 + enx - 1)
+	local z0 = max(floor(a.z - a.ext), ez0)
+	local z1 = min(ceil(a.z + a.ext), ez0 + enz - 1)
+	local R, w = a.R, a.w
+	for z = z0, z1 do
+		for x = x0, x1 do
+			local dx, dz = x - a.x, z - a.z
+			local d = sqrt(dx * dx + dz * dz)
+			local ang = atan2(dz, dx)
+			-- the ring wanders in and out, and is wider in places
+			local Rr = R * (1 + 0.08 * sin(3 * ang + a[1]) + 0.05 * sin(7 * ang + a[2]))
+			local ww = w * (0.8 + 0.35 * sin(5 * ang + a[3]))
+			local j = (z - ez0) * enx + (x - ex0) + 1
+			local h = EH[j]
+			local target
+			if d <= Rr + ww then
+				if d >= Rr - ww then
+					-- reef flat, with islets where the reef has piled up sand
+					local isl = sin(ang * floor(R / 18) + a[4]) + 0.6 * sin(ang * floor(R / 7) + a[1])
+					local edge = 1 - abs(d - Rr) / ww
+					target = (isl > 0.35 and edge > 0.25) and sea + 1 or sea - 1
+				else
+					-- lagoon, deepest in the middle
+					local t = 1 - d / (Rr - ww)
+					target = sea - 3 - floor(6 * t * t * (3 - 2 * t) + 0.5)
+				end
+				EH[j] = target
+				EWS[j] = target - 1 -- (no lakes or rivers: the sea fills it)
+				EGEO[j] = bor(EGEO[j], G.GEO_REEF)
+			elseif d <= Rr + ww + 30 then
+				-- the reef front drops steeply into deep water
+				local f = sea - 2 - (d - Rr - ww) * 1.6
+				if h > f then
+					EH[j] = f
+					EWS[j] = f - 1
+				end
+				EGEO[j] = bor(EGEO[j], G.GEO_REEF)
+			end
+		end
+	end
+end
+
 function G.generate_columns(x0, z0, nx, nz, H, WS, MM, nowater)
 	if not loaded then load() end
 	local M = MARGIN
@@ -2135,6 +2210,9 @@ function G.generate_columns(x0, z0, nx, nz, H, WS, MM, nowater)
 	end
 	drain_streams(enx, enz, EH, EWS, ERD, sea)
 	if CR_AMP > 0 then crags(ex0, ez0, enx, enz, EH, EWS, ERD, EGEO, sea) end
+	for _, a in ipairs(ATOLL.within(ex0, ez0, x1, z1)) do
+		ATOLL.shape(a, ex0, ez0, enx, enz, EH, EWS, EGEO, sea)
+	end
 	if MAXH > 0 or MAXD > 0 then limit_heights(EH, en) end
 
 	-- copy the requested area out

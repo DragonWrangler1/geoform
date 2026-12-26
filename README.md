@@ -315,6 +315,14 @@ Bedrock and ores (`geology`; off in worlds made before it existed):
 - Only rocks and ores the game has are used, so it works with Minetest
   Game, Mineclonia and others. It costs no measurable mapgen time.
 
+Atolls (`atolls`; off in worlds made before it existed):
+- An old volcano in a warm sea (`atoll_heat`) whose summit has sunk to
+  about sea level becomes an atoll: the reef kept growing at the surface
+  while it sank. The summit is replaced by a shallow lagoon, ringed by a
+  wandering reef flat awash at sea level with sand islets on it, and the
+  reef front drops steeply into deep water outside. The lagoon floor and
+  reef front are partly coral blocks and rooted corals.
+
 Deltas and marshes (`wetlands`; off in worlds made before it existed):
 - A share of the large rivers that reach the open ocean (`delta_share`,
   half by default; never into lakes or basins below sea level) build a

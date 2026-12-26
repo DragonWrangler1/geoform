@@ -80,6 +80,7 @@ local pre_planet = wconf:get("grid_x_size") ~= nil and wconf:get("planet_from_se
 -- Worlds made before rock provinces have none (their grid has no rock map).
 local pre_geology = wconf:get("grid_x_size") ~= nil and wconf:get("geology") == nil
 local pre_wetlands = wconf:get("grid_x_size") ~= nil and wconf:get("wetlands") == nil
+local pre_atolls = wconf:get("grid_x_size") ~= nil and wconf:get("atolls") == nil
 local function seed_time()
 	local str = tostring(core.get_mapgen_setting("seed") or "0")
 	local n = 0
@@ -131,6 +132,9 @@ local S = {
 	-- river deltas, and marshes on floodplains, low coasts and deltas
 	wetlands = setting("wetlands", not pre_wetlands, pre_wetlands),
 	delta_share = setting("delta_share", 0.5),
+	-- sunken volcanoes in warm seas become atolls
+	atolls = setting("atolls", not pre_atolls, pre_atolls),
+	atoll_heat = setting("atoll_heat", 62),
 	-- plate cycle in seeds (0: free-running history)
 	cycle_length = setting("cycle_length", pre_cycle and 0 or 2000, pre_cycle),
 	plates = setting("plates", 40),
