@@ -334,6 +334,25 @@ Glacial valleys (`glaciers`; off in worlds made before it existed):
   ridge bowed across its valley (often damming a lake), strewn with
   erratic boulders of stone and mossy cobble.
 
+Mesas and buttes (`mesas`; off in worlds made before it existed):
+- Hot deserts (the game's desert stone biome; Minetest Game's `desert`)
+  get mesa country: flat-topped mesas up to about 70 nodes tall, lone
+  buttes standing in front of them, and broad flats between. Only ground
+  well inside the desert's heat and humidity range is used (with the
+  altitude chill of the ground before the mesa rose), so other biomes
+  are left exactly as they were.
+- The rock is in flat, horizontal beds: hard caprock beds of desert stone
+  between thicker, softer beds of desert sandstone (with `geology`). The
+  mesa sides climb in ledges that follow the beds: a cliff where a
+  caprock bed stands, a steeper slope through the softer rock, and a
+  bench on top of each caprock, so the bands show in every cliff and the
+  tops are level caprock under a skin of sand.
+- Mesas stand back from rivers, washes and lakes behind a flat floor, so
+  the washes run through canyons between them. A mesa top keeps the
+  desert biome of the flats around it. It is worked out per column with
+  the rest of the terrain, so it adds no pregeneration time and costs
+  nothing outside deserts.
+
 Atolls (`atolls`; off in worlds made before it existed):
 - An old volcano in a warm sea (`atoll_heat`) whose summit has sunk to
   about sea level becomes an atoll: the reef kept growing at the surface

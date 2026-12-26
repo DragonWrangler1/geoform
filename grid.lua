@@ -1937,13 +1937,14 @@ local CRAGS = S.crags or 0
 local MAXH, MAXD = S.max_height or 0, S.max_depth or 0
 local CR_AMP = 70 * S.vscale * CRAGS     -- tallest crag, nodes
 local CR_LO, CR_HI = 170 * S.vscale, 400 * S.vscale -- fade in over this height above sea
-local crag_maps = {}
-local CRJ, CRA, CRS, CDW = {}, {}, {}, {}
+local CDW = {}
 local band = bit.band
 
+local rotated_noise
+do
 local RBUF = {}
 local rot_maps = {}
-local function rotated_noise(np, ang, x0, z0, nx, nz, out)
+function rotated_noise(np, ang, x0, z0, nx, nz, out)
 	local c, s = math.cos(ang), math.sin(ang)
 	-- rotated coordinates of the area's corners
 	local umin, umax, vmin, vmax = 1e18, -1e18, 1e18, -1e18
@@ -1977,6 +1978,7 @@ local function rotated_noise(np, ang, x0, z0, nx, nz, out)
 		end
 	end
 end
+end
 
 -- Crag potential at column j of an area starting at ex0, ez0 (nx wide),
 -- interpolated between grid points.
@@ -1994,36 +1996,10 @@ local function crag_at(ex0, ez0, nx, j)
 	return (a + (b - a) * fz) * (1 / 255)
 end
 
-local function crags(ex0, ez0, nx, nz, H, WS, RD, GEO, sea)
+-- Distance (nodes, chamfer) from each column to the nearest water column,
+-- into CDW.
+local function water_distance(nx, nz, H, WS)
 	local n = nx * nz
-	local hm = -1e9
-	for j = 1, n do if H[j] > hm then hm = H[j] end end
-	if hm < sea + CR_LO then return end
-	-- The two ridged layers are sampled in rotated coordinates (bilinear,
-	-- from a map over the rotated box), so the value noise lattice does
-	-- not show as a square pattern along the world axes.
-	local cm = crag_maps[1]
-	if not cm then
-		local function np(seed, spread, oct, pers)
-			return {offset = 0, scale = 1, seed = seed,
-				spread = {x = spread, y = spread, z = spread}, octaves = oct,
-				persistence = pers, lacunarity = 2, flags = "eased"}
-		end
-		-- seeded per world (ValueNoiseMap does not add the world seed)
-		local so = S.crag_seeded == false and 0 or G.seed_offset
-		cm = {np(so + 7101, 1800, 2, 0.5), np(so + 7102, 90, 3, 0.45), np(so + 7103, 28, 2, 0.4)}
-		crag_maps[1] = cm
-	end
-	local key = nx * 65536 + nz
-	local jm = crag_maps[key]
-	if not jm then
-		jm = ValueNoiseMap(cm[1], {x = nx, y = nz, z = 1})
-		crag_maps[key] = jm
-	end
-	jm:get_2d_map_flat({x = ex0, y = ez0}, CRJ)
-	rotated_noise(cm[2], 0.47, ex0, ez0, nx, nz, CRA)
-	rotated_noise(cm[3], 1.09, ex0, ez0, nx, nz, CRS)
-	-- distance (nodes, chamfer) to the nearest water column
 	local INF = 1e9
 	for j = 1, n do CDW[j] = (floor(WS[j]) > H[j]) and 0 or INF end
 	local d1, d2 = 1, 1.4142
@@ -2061,6 +2037,42 @@ local function crags(ex0, ez0, nx, nz, H, WS, RD, GEO, sea)
 			end
 		end
 	end
+end
+
+local crags
+do
+local crag_maps = {}
+local CRJ, CRA, CRS = {}, {}, {}
+function crags(ex0, ez0, nx, nz, H, WS, RD, GEO, sea)
+	local n = nx * nz
+	local hm = -1e9
+	for j = 1, n do if H[j] > hm then hm = H[j] end end
+	if hm < sea + CR_LO then return end
+	-- The two ridged layers are sampled in rotated coordinates (bilinear,
+	-- from a map over the rotated box), so the value noise lattice does
+	-- not show as a square pattern along the world axes.
+	local cm = crag_maps[1]
+	if not cm then
+		local function np(seed, spread, oct, pers)
+			return {offset = 0, scale = 1, seed = seed,
+				spread = {x = spread, y = spread, z = spread}, octaves = oct,
+				persistence = pers, lacunarity = 2, flags = "eased"}
+		end
+		-- seeded per world (ValueNoiseMap does not add the world seed)
+		local so = S.crag_seeded == false and 0 or G.seed_offset
+		cm = {np(so + 7101, 1800, 2, 0.5), np(so + 7102, 90, 3, 0.45), np(so + 7103, 28, 2, 0.4)}
+		crag_maps[1] = cm
+	end
+	local key = nx * 65536 + nz
+	local jm = crag_maps[key]
+	if not jm then
+		jm = ValueNoiseMap(cm[1], {x = nx, y = nz, z = 1})
+		crag_maps[key] = jm
+	end
+	jm:get_2d_map_flat({x = ex0, y = ez0}, CRJ)
+	rotated_noise(cm[2], 0.47, ex0, ez0, nx, nz, CRA)
+	rotated_noise(cm[3], 1.09, ex0, ez0, nx, nz, CRS)
+	water_distance(nx, nz, H, WS)
 	for j = 1, n do
 		local h = H[j]
 		local e = smoothstep(CR_LO, CR_HI, h - sea)
@@ -2080,6 +2092,243 @@ local function crags(ex0, ez0, nx, nz, H, WS, RD, GEO, sea)
 				a = a * a * a
 				local v = 0.75 * a + 0.45 * s * s * s * s * (0.35 + 0.65 * a)
 				H[j] = h + floor(CR_AMP * w * v + 0.5)
+			end
+		end
+	end
+end
+end
+
+----------------------------------------------------------------------------
+-- Mesas and buttes in hot deserts. A slow mask noise picks out patches of
+-- the desert, which rise as plateaus, with buttes in front of them. Their
+-- height is then stepped by flat-lying beds: hard caprock beds stand as
+-- cliffs with a bench on top, soft beds between them weather back to
+-- steeper slopes, so the sides climb in ledges and the tops are flat. The
+-- mapgen lays the same beds (G.MESA_BEDS) in the rock of these columns, so
+-- the bands show in the cliffs. Mesas only raise dry ground, stand back
+-- from rivers, washes and lakes, and leave volcanoes alone. "Hot desert"
+-- is the game's biome of desert stone: the columns must lie well inside
+-- its share of the heat/humidity plane.
+----------------------------------------------------------------------------
+
+G.GEO_MESA = 256
+-- Bed sequence, bottom to top: {hard (caprock) or not, thickness}.
+G.MESA_BEDS = {{false, 4}, {true, 3}, {false, 6}, {true, 2}, {false, 3},
+	{true, 5}, {false, 5}, {true, 2}, {false, 4}, {true, 3}}
+local MESA = {HEAT = {}, HUM = {}, W = {}, M = {}, T = {}, BU = {}, RISE = {}, SAT = {}, HS = {}, H0 = {}}
+-- Per column of the last generate_columns area: how far a mesa raised it
+-- (the mapgen takes the biome from the ground before, so a mesa top keeps
+-- its desert). Nil when mesas are off.
+G.MRISE = S.mesas and {} or nil
+
+-- Height profile over one bed period: segments of {raw length, rise}.
+-- A hard bed rises over a short run, then stays level over a long one
+-- (its bench, so gently rising ground becomes broad flat steps); a soft
+-- bed rises over a little less than its thickness. Raw lengths are
+-- scaled so the period is as long in raw height as in nodes (the profile
+-- follows y = x on average, it only steps).
+function MESA.profile()
+	local seg, raw, P = {}, 0, 0
+	for _, b in ipairs(G.MESA_BEDS) do
+		local hard, d = b[1], b[2]
+		P = P + d
+		if hard then
+			seg[#seg + 1] = {0.1 * d, d}
+			seg[#seg + 1] = {6 + d, 0}
+			raw = raw + 0.1 * d + 6 + d
+		else
+			seg[#seg + 1] = {0.6 * d, d}
+			raw = raw + 0.6 * d
+		end
+	end
+	local k = P / raw
+	for _, s in ipairs(seg) do s[1] = s[1] * k end
+	MESA.SEG, MESA.P = seg, P
+end
+MESA.profile()
+
+-- Stepped height for a raw height.
+function MESA.step(r)
+	local P = MESA.P
+	local q = floor(r / P)
+	local f = r - q * P
+	local seg = MESA.SEG
+	local out = q * P
+	for i = 1, #seg do
+		local s = seg[i]
+		if f <= s[1] then
+			return out + s[2] * f / s[1]
+		end
+		f = f - s[1]
+		out = out + s[2]
+	end
+	return out
+end
+
+-- The game's surface biomes, for telling hot deserts apart: {heat,
+-- humidity, distance weight, desert or not}.
+function MESA.biomes()
+	local list = MESA.list
+	if list then return list end
+	list = {}
+	local al = core.registered_aliases or {}
+	local dstone = al["mapgen_desert_stone"] or "default:desert_stone"
+	local y = G.sea + 20
+	for _, d in pairs(core.registered_biomes or {}) do
+		local y0 = (d.min_pos and d.min_pos.y) or d.y_min or -31000
+		local y1 = (d.max_pos and d.max_pos.y) or d.y_max or 31000
+		if y >= y0 and y <= y1 then
+			local s = d.node_stone and (al[d.node_stone] or d.node_stone)
+			local w = d.weight or 1
+			list[#list + 1] = {d.heat_point or 50, d.humidity_point or 50,
+				1 / (w > 0 and w or 1), s == dstone}
+		end
+	end
+	MESA.list = list
+	return list
+end
+
+-- How far (heat/humidity units) a climate lies inside the desert share of
+-- the plane; 0 outside it.
+function MESA.inside(heat, hum, list)
+	local dd, best = 1e30, nil
+	for i = 1, #list do
+		local b = list[i]
+		if b[4] then
+			local dh, dm = heat - b[1], hum - b[2]
+			local d = (dh * dh + dm * dm) * b[3]
+			if d < dd then dd, best = d, b end
+		end
+	end
+	if not best then return 0 end
+	local m = 1e30
+	for i = 1, #list do
+		local b = list[i]
+		if not b[4] then
+			local dh, dm = heat - b[1], hum - b[2]
+			local d = (dh * dh + dm * dm) * b[3]
+			if d <= dd then return 0 end
+			-- (distance to the bisector, for equal weights)
+			local sh, sm = b[1] - best[1], b[2] - best[2]
+			local g = (d - dd) / (2 * sqrt(sh * sh + sm * sm) + 1e-6)
+			if g < m then m = g end
+		end
+	end
+	return m
+end
+
+local MESA_AMP = 46 * S.vscale -- plateau height above the surrounding flats
+
+function MESA.shape(ex0, ez0, nx, nz, H, WS, RD, GEO, sea)
+	if not cheat then return end
+	local list = MESA.biomes()
+	local any = false
+	for i = 1, #list do if list[i][4] then any = true end end
+	if not any then return end
+	local n = nx * nz
+	local HEAT, HUM, W = MESA.HEAT, MESA.HUM, MESA.W
+	G.climate(ex0, ez0, nx, nz, HEAT, HUM)
+	-- biome heat lost per node of height, as the mapgen has it
+	local chill = MESA.chill
+	if not chill then
+		chill = (S.alpine_snow and (tonumber(CONF.get("alpine_chill")) or 0.24)
+			or (tonumber(CONF.get("altitude_chill")) or 0.06)) / S.vscale
+		MESA.chill = chill
+	end
+	-- desert weight per column: fades in from 3 to 10 units inside
+	local wmax = 0
+	for j = 1, n do
+		local h = H[j]
+		local heat = HEAT[j]
+		if h > sea + 20 then
+			heat = heat - (h - sea - 20) * chill
+		elseif h < sea and INL[j] then
+			heat = heat + (sea - h) * chill
+		end
+		local w = smoothstep(3, 10, MESA.inside(heat, HUM[j], list))
+		W[j] = w
+		if w > wmax then wmax = w end
+	end
+	if wmax == 0 then return end
+	local np = MESA.np
+	if not np then
+		local so = G.seed_offset
+		np = {
+			{offset = 0, scale = 1, seed = so + 7201, spread = {x = 170, y = 170, z = 170},
+				octaves = 3, persistence = 0.5, lacunarity = 2, flags = "eased"},
+			{offset = 0, scale = 1, seed = so + 7202, spread = {x = 40, y = 40, z = 40},
+				octaves = 2, persistence = 0.5, lacunarity = 2, flags = "eased"},
+			{offset = 0, scale = 1, seed = so + 7203, spread = {x = 22, y = 22, z = 22},
+				octaves = 1, persistence = 0.5, lacunarity = 2, flags = "eased"},
+		}
+		MESA.np = np
+	end
+	local M, T, BU, RISE = MESA.M, MESA.T, MESA.BU, MESA.RISE
+	rotated_noise(np[1], 0.83, ex0, ez0, nx, nz, M)
+	rotated_noise(np[2], 1.71, ex0, ez0, nx, nz, T)
+	rotated_noise(np[3], 2.39, ex0, ez0, nx, nz, BU)
+	water_distance(nx, nz, H, WS)
+	-- The ground smoothed over about 50 nodes (box mean, from a summed
+	-- area table): mesa tops are level with it, plus their height, so each
+	-- is flat instead of following every rise of the ground beneath. It is
+	-- the ground as first interpolated (H0), which depends on the position
+	-- alone: the later passes are only exact in the requested area, and
+	-- the steps would turn a small difference in the margin into a seam.
+	-- (Columns of the requested area are more than R inside the work
+	-- area, so their mean never reaches past its edge.)
+	local SAT, HS, H0 = MESA.SAT, MESA.HS, MESA.H0
+	local R = 24
+	local w1 = nx + 1
+	for x = 0, nx do SAT[x + 1] = 0 end
+	for z = 1, nz do
+		local acc, r, rs = 0, (z - 1) * nx, z * w1
+		SAT[rs + 1] = 0
+		for x = 1, nx do
+			acc = acc + H0[r + x]
+			SAT[rs + x + 1] = SAT[rs - w1 + x + 1] + acc
+		end
+	end
+	for z = 0, nz - 1 do
+		local za, zb = max(z - R, 0), min(z + R + 1, nz)
+		for x = 0, nx - 1 do
+			local j = z * nx + x + 1
+			if W[j] > 0 then
+				local xa, xb = max(x - R, 0), min(x + R + 1, nx)
+				local sum = SAT[zb * w1 + xb + 1] - SAT[za * w1 + xb + 1]
+					- SAT[zb * w1 + xa + 1] + SAT[za * w1 + xa + 1]
+				HS[j] = sum / ((zb - za) * (xb - xa))
+			end
+		end
+	end
+	local cone = G.GEO_CONE
+	for j = 1, n do
+		local w = W[j]
+		if w > 0 then
+			local g = GEO[j]
+			GEO[j] = bor(g, G.GEO_MESA)
+			-- mask: large patches (mesas) with ragged edges from the finer
+			-- noise, and buttes: small spots of the finest noise standing
+			-- out in front of the mesas, where the mask is nearly high
+			-- enough (the last remnants of a retreating cliff). Towards the
+			-- desert's edge and towards water and washes it drops, so
+			-- mesas get fewer there and their cliffs stand back behind a
+			-- flat floor.
+			local dw = min(CDW[j], RD[j])
+			local mj = M[j]
+			local m = mj + 0.12 * T[j]
+				+ 0.4 * smoothstep(0.5, 0.75, BU[j]) * smoothstep(-0.3, 0.0, mj)
+				- 0.3 * (1 - w) - 0.3 * (1 - smoothstep(4, 22, dw))
+			-- profile across the edge: a talus slope at the foot, then a
+			-- steep cliff up to the caprock
+			local f = 0.4 * smoothstep(0.13, 0.2, m) + 0.6 * smoothstep(0.18, 0.21, m)
+			local h = H[j]
+			if f > 0 and dw >= 3 and band(g, cone) == 0 and floor(WS[j]) <= h then
+				-- a higher tier in the middle of the larger mesas
+				local a = MESA_AMP * (1 + 0.45 * smoothstep(0.5, 0.62, m))
+				a = a * (0.6 + 0.4 * w)
+				-- from the ground at the foot to the level top
+				local r = floor(MESA.step(h + f * (HS[j] + a - h)) + 0.5)
+				if r > h then H[j], RISE[j] = r, r - h end
 			end
 		end
 	end
@@ -2180,6 +2429,10 @@ function G.generate_columns(x0, z0, nx, nz, H, WS, MM, nowater)
 	local en = enx * enz
 	local sea = S.sea_level
 	base_columns(ex0, ez0, enx, enz, EH, EWS, EGEO, ERD, ERW, ECD)
+	if S.mesas then
+		local H0 = MESA.H0
+		for j = 1, en do H0[j] = EH[j] end
+	end
 	for j = 1, enx * enz do INL[j] = band(EGEO[j], 128) ~= 0 end
 	join_streams(enx, enz, EH, EWS, ERD)
 	if LAKE_SHORES then lake_shores(ex0, ez0, enx, enz, EH, EWS, ERD, sea) end
@@ -2238,6 +2491,10 @@ function G.generate_columns(x0, z0, nx, nz, H, WS, MM, nowater)
 	end
 	drain_streams(enx, enz, EH, EWS, ERD, sea)
 	if CR_AMP > 0 then crags(ex0, ez0, enx, enz, EH, EWS, ERD, EGEO, sea) end
+	if S.mesas then
+		for j = 1, en do MESA.RISE[j] = 0 end
+		MESA.shape(ex0, ez0, enx, enz, EH, EWS, ERD, EGEO, sea)
+	end
 	for _, a in ipairs(ATOLL.within(ex0, ez0, x1, z1)) do
 		ATOLL.shape(a, ex0, ez0, enx, enz, EH, EWS, EGEO, sea)
 	end
@@ -2245,6 +2502,7 @@ function G.generate_columns(x0, z0, nx, nz, H, WS, MM, nowater)
 
 	-- copy the requested area out
 	local GEO, LAVA, RD, RW = G.GEO, G.LAVA, G.RD, G.RW
+	local MR, ER = G.MRISE, MESA.RISE
 	local hmin, hmax, wmax = 1e9, -1e9, -1e9
 	local j = 0
 	for z = 0, nz - 1 do
@@ -2254,6 +2512,7 @@ function G.generate_columns(x0, z0, nx, nz, H, WS, MM, nowater)
 			local ei = e + x
 			local h, w = EH[ei], EWS[ei]
 			H[j], GEO[j], LAVA[j], RD[j], RW[j] = h, EGEO[ei], ELAVA[ei], ERD[ei], ERW[ei]
+			if MR then MR[j] = ER[ei] end
 			if w > h and (w > sea or INL[ei]) then -- lakes and rivers; the sea is filled by the mapgen
 				if w > wmax then wmax = w end
 				WS[j] = w

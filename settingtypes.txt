@@ -92,6 +92,13 @@ geoform_glacial_erosion (Glacial erosion) bool true
 # into fjords, and glaciers that melted out on land leave moraine ridges
 # of gravel and boulders. (Off in worlds made before this existed.)
 geoform_glaciers (Glacial valleys, fjords and moraines) bool true
+# Mesas and buttes in hot deserts: flat-topped plateaus and smaller
+# towers up to about 70 nodes tall, with broad flats between them. Their
+# sides climb in ledges, cliffs of hard caprock above slopes of softer
+# rock, and with geology on the beds show as horizontal bands of desert
+# stone and desert sandstone. Needs a game with a desert stone biome.
+# (Off in worlds made before this existed.)
+geoform_mesas (Desert mesas and buttes) bool true
 # Landslides: no slope stays steeper than the rock allows (50 degrees at
 # grid scale); the excess slides away.
 geoform_landslides (Landslides) bool true

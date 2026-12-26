@@ -105,6 +105,7 @@ function R.new(T, resolve, c_stone, c_volcanic, seedf, stones, tops, fills)
 	-- seam here ? 1 : 0)] is always a palette (a single entry, the stone,
 	-- where nothing is layered).
 	G.PAL, G.PLEN = {}, {}
+	G.MPAL, G.MPLEN = {}, {}
 	for bi, stone in ipairs(stones) do
 		local fam = FAMILY[stone]
 		if not fam and stone == c_stone then
@@ -137,6 +138,17 @@ function R.new(T, resolve, c_stone, c_volcanic, seedf, stones, tops, fills)
 			end
 		end
 		G.PAL[bi], G.PLEN[bi] = byp, byl
+		-- Mesa country (see grid.lua): flat beds of desert stone (the hard
+		-- caprock) and desert sandstone, as thick as the steps the mesas
+		-- weather into, with no offset so they line up with the steps.
+		if fam == "desert" and stone == c_dstone_biome and T.MESA_BEDS then
+			local p = {}
+			for _, b in ipairs(T.MESA_BEDS) do
+				local c = b[1] and stone or c_sand2 or stone
+				for _ = 1, b[2] do p[#p + 1] = c end
+			end
+			G.MPAL[bi], G.MPLEN[bi] = p, #p
+		end
 	end
 
 	local function hash2(x, z, k)

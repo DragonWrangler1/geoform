@@ -653,6 +653,8 @@ local function generate(vm, minp, maxp)
 	local schem_q, p2buf, GPROV, GOFF, STONE1
 		= K.schem_q, K.p2buf, K.GPROV, K.GOFF, K.STONE1
 	local GPAL, GPLEN = K.GEOL and K.GEOL.PAL, K.GEOL and K.GEOL.PLEN
+	local GMPAL, GMPLEN = K.GEOL and K.GEOL.MPAL, K.GEOL and K.GEOL.MPLEN
+	local MRISE = T.MRISE
 	if not deco_ready then compile_decorations() end
 
 	local sx, sy, sz = maxp.x - minp.x + 1, maxp.y - minp.y + 1, maxp.z - minp.z + 1
@@ -812,6 +814,8 @@ local function generate(vm, minp, maxp)
 			local g0 = GEO[bi]
 			local heat = hbuf[ci] + hbbuf[ci]
 			local ay = top - SEA - 20
+			-- (a mesa keeps the climate of the flats it rose from)
+			if MRISE then ay = ay - MRISE[bi] end
 			if ay > 0 then
 				heat = heat - ay * CHILL
 			elseif top < SEA and band(g0, 128) ~= 0 then
@@ -873,7 +877,10 @@ local function generate(vm, minp, maxp)
 			local pal, plen, poff = STONE1, 1, 0
 			if GPAL and stone ~= c_volcanic then
 				local pp = GPAL[b]
-				if pp then
+				if band(g, 256) ~= 0 and GMPAL[b] then
+					-- mesa country: flat beds in step with the mesas
+					pal, plen, poff = GMPAL[b], GMPLEN[b], 0
+				elseif pp then
 					local pv = GPROV[ci]
 					pal, plen, poff = pp[pv], GPLEN[b][pv], GOFF[ci]
 				else
