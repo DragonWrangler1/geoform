@@ -1397,6 +1397,117 @@ local function drain_streams(nx, nz, H, WS, RD, sea)
 	end
 end
 
+-- Base level of a dry wash: the surface of the water it drains into, found
+-- by following the grid's flow directions downstream to the first wet
+-- stream, lake or the sea (a dry basin with no way out: its floor). A
+-- winding slot never cuts below it. It comes from the world grid, so it is
+-- the same in every chunk. (Kept in slot_maps to spare main chunk locals.)
+slot_maps.bcache, slot_maps.nbcache = {}, 0
+function slot_maps.trace(ci, sea)
+	local cache = slot_maps.bcache
+	local b = cache[ci]
+	if b then return b end
+	local path, np = {}, 0
+	local c = ci
+	for _ = 1, 4000 do
+		b = cache[c]
+		if b then break end
+		np = np + 1; path[np] = c
+		local d, l = dem[c], lakes[c]
+		if l > d then b = l; break end
+		if d <= sea then b = sea; break end
+		-- (a stream is wet from humidity 25 upstream: see dryness)
+		if cwup[c] >= 25 then b = d; break end
+		local dir = dirs[c]
+		local x, z = (c - 1) % X, floor((c - 1) / X)
+		if dir == 1 then z = z + 1 elseif dir == 2 then x = x + 1
+		elseif dir == 3 then z = z - 1 elseif dir == 4 then x = x - 1
+		else b = d; break end
+		if x < 0 or z < 0 or x >= X or z >= Z then b = d; break end
+		c = z * X + x + 1
+	end
+	b = b or dem[c]
+	if slot_maps.nbcache > 200000 then
+		cache = {}; slot_maps.bcache = cache; slot_maps.nbcache = 0
+	end
+	for k = 1, np do cache[path[k]] = b end
+	slot_maps.nbcache = slot_maps.nbcache + np
+	return b
+end
+-- Base level at a column: bilinear between grid corners, each corner the
+-- highest base level of the cells around it (so a slot keeps above the
+-- water of every wash near it, and the level has no steps).
+function slot_maps.base_at(wx, wz, sea)
+	if not cwup then return -1e9 end
+	local gx, gz = (wx + map_offset.x) / blocksize, (wz + map_offset.z) / blocksize
+	local ix, iz = floor(gx), floor(gz)
+	local fx, fz = gx - ix, gz - iz
+	local function corner(cx, cz)
+		local m = -1e9
+		for dz = -1, 1 do
+			local zz = cz + dz
+			if zz >= 0 and zz < Z then
+				for dx = -1, 1 do
+					local xx = cx + dx
+					if xx >= 0 and xx < X then
+						local v = slot_maps.trace(zz * X + xx + 1, sea)
+						if v > m then m = v end
+					end
+				end
+			end
+		end
+		return m
+	end
+	local a, b = corner(ix, iz), corner(ix + 1, iz)
+	local c, d = corner(ix, iz + 1), corner(ix + 1, iz + 1)
+	local u = a + (b - a) * fx
+	return u + (c + (d - c) * fx - u) * fz
+end
+
+local CDW = {}
+-- Distance (nodes, chamfer) from each column to the nearest water column,
+-- into CDW.
+local function water_distance(nx, nz, H, WS)
+	local n = nx * nz
+	local INF = 1e9
+	for j = 1, n do CDW[j] = (floor(WS[j]) > H[j]) and 0 or INF end
+	local d1, d2 = 1, 1.4142
+	for z = 0, nz - 1 do
+		local r = z * nx
+		for x = 0, nx - 1 do
+			local j = r + x + 1
+			local d = CDW[j]
+			if d > 0 then
+				if x > 0 and CDW[j - 1] + d1 < d then d = CDW[j - 1] + d1 end
+				if z > 0 then
+					local u = j - nx
+					if CDW[u] + d1 < d then d = CDW[u] + d1 end
+					if x > 0 and CDW[u - 1] + d2 < d then d = CDW[u - 1] + d2 end
+					if x < nx - 1 and CDW[u + 1] + d2 < d then d = CDW[u + 1] + d2 end
+				end
+				CDW[j] = d
+			end
+		end
+	end
+	for z = nz - 1, 0, -1 do
+		local r = z * nx
+		for x = nx - 1, 0, -1 do
+			local j = r + x + 1
+			local d = CDW[j]
+			if d > 0 then
+				if x < nx - 1 and CDW[j + 1] + d1 < d then d = CDW[j + 1] + d1 end
+				if z < nz - 1 then
+					local u = j + nx
+					if CDW[u] + d1 < d then d = CDW[u] + d1 end
+					if x > 0 and CDW[u - 1] + d2 < d then d = CDW[u - 1] + d2 end
+					if x < nx - 1 and CDW[u + 1] + d2 < d then d = CDW[u + 1] + d2 end
+				end
+				CDW[j] = d
+			end
+		end
+	end
+end
+
 local SCJ, SCF, SLB, SLB2 = {}, {}, {}, {}
 local function dry_streams(x0, z0, nx, nz, H, WS, RD, RW, sea, GEO)
 	local key = nx * 65536 + nz
@@ -1501,6 +1612,9 @@ local function dry_streams(x0, z0, nx, nz, H, WS, RD, RW, sea, GEO)
 		end
 	end
 	if SLOTS and wind then
+		-- (distance to wet water: a slot opens out to meet the stream or
+		-- lake it runs into, full depth only 24 nodes away from it)
+		water_distance(nx, nz, H, WS)
 		-- Winding slots: a column is in the slot if the stream course,
 		-- looked up a few nodes to the side (shifted by smooth noise), is
 		-- a dry wash within the slot's half-width there. So the slot bends
@@ -1533,9 +1647,12 @@ local function dry_streams(x0, z0, nx, nz, H, WS, RD, RW, sea, GEO)
 							local m = smoothstep(cut - 0.08, cut + 0.08, SN[k] * 0.5 + 0.5)
 							local depth = (8 + 32 * dm) * m * (dry - 0.5) * 2
 								* smoothstep(sea + 12, sea + 40, h)
+								* smoothstep(3, 24, CDW[j])
 							if depth >= 3 then
 								local f = h - depth
 								if f < sea + 3 then f = sea + 3 end
+								local bl = slot_maps.base_at(x0 + x, z0 + z, sea) + 1
+								if f < bl then f = bl end
 								if f < h then
 									ncut = ncut + 1; SCJ[ncut] = j; SCF[ncut] = f
 								end
@@ -2063,7 +2180,6 @@ local CRAGS = S.crags or 0
 local MAXH, MAXD = S.max_height or 0, S.max_depth or 0
 local CR_AMP = 70 * S.vscale * CRAGS     -- tallest crag, nodes
 local CR_LO, CR_HI = 170 * S.vscale, 400 * S.vscale -- fade in over this height above sea
-local CDW = {}
 local band = bit.band
 
 local rotated_noise
@@ -2122,48 +2238,6 @@ local function crag_at(ex0, ez0, nx, j)
 	return (a + (b - a) * fz) * (1 / 255)
 end
 
--- Distance (nodes, chamfer) from each column to the nearest water column,
--- into CDW.
-local function water_distance(nx, nz, H, WS)
-	local n = nx * nz
-	local INF = 1e9
-	for j = 1, n do CDW[j] = (floor(WS[j]) > H[j]) and 0 or INF end
-	local d1, d2 = 1, 1.4142
-	for z = 0, nz - 1 do
-		local r = z * nx
-		for x = 0, nx - 1 do
-			local j = r + x + 1
-			local d = CDW[j]
-			if d > 0 then
-				if x > 0 and CDW[j - 1] + d1 < d then d = CDW[j - 1] + d1 end
-				if z > 0 then
-					local u = j - nx
-					if CDW[u] + d1 < d then d = CDW[u] + d1 end
-					if x > 0 and CDW[u - 1] + d2 < d then d = CDW[u - 1] + d2 end
-					if x < nx - 1 and CDW[u + 1] + d2 < d then d = CDW[u + 1] + d2 end
-				end
-				CDW[j] = d
-			end
-		end
-	end
-	for z = nz - 1, 0, -1 do
-		local r = z * nx
-		for x = nx - 1, 0, -1 do
-			local j = r + x + 1
-			local d = CDW[j]
-			if d > 0 then
-				if x < nx - 1 and CDW[j + 1] + d1 < d then d = CDW[j + 1] + d1 end
-				if z < nz - 1 then
-					local u = j + nx
-					if CDW[u] + d1 < d then d = CDW[u] + d1 end
-					if x > 0 and CDW[u - 1] + d2 < d then d = CDW[u - 1] + d2 end
-					if x < nx - 1 and CDW[u + 1] + d2 < d then d = CDW[u + 1] + d2 end
-				end
-				CDW[j] = d
-			end
-		end
-	end
-end
 
 local crags
 do

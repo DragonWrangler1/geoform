@@ -255,10 +255,13 @@ Landforms away from plate boundaries:
   existed): slot canyons wander from side to side in tight bends, pinch
   down to a node or two and open into wider chambers. Their walls are
   undercut in a bell shape, narrow at the rim and wider below, fluted
-  with thin ledges, and in places the rim leans out over the slot. The
-  floor ramps down the slot and never cuts below water nearby; small
-  potholes are left in it. The floor is worked out from nearby ground
-  only, so a slot looks the same whichever chunk it is generated in.
+  with thin ledges, and in places the rim leans out over the slot. A
+  slot never cuts below the water its wash drains into (found by following
+  the grid's rivers downstream to the first wet stream, lake or the sea),
+  so near rivers in low country it stays a shallow wash, and it opens out
+  to meet the stream it joins. Small potholes are left in the floor. The
+  floor is worked out from nearby ground and the world grid only, so a
+  slot looks the same whichever chunk it is generated in.
 
 **Lake shores.** Lake shores are warped sideways and roughened near the
 waterline, so lakes get bays, points and the odd island instead of being
