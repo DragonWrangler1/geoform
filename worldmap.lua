@@ -30,6 +30,7 @@ local CACHE = "worldmap_v2.png"
 local datapath -- set once the grid is loaded
 local ready = false
 local X, Z, blocksize, offx, offz
+local MAP_H -- base image height (MAP_PX wide)
 
 ----------------------------------------------------------------------------
 -- Rendering
@@ -189,13 +190,17 @@ local function explore(player)
 	if changed then save_mask(player, m) end
 end
 
--- The fog as an inline texture: parchment over unexplored cells.
-local function fog_texture(name)
+-- The fog as an inline texture: parchment over unexplored cells. With a
+-- view (u0, v0, wu, hv: map window, 0..1, north up), only that part.
+local function fog_texture(name, u0, v0, wu, hv)
+	u0, v0, wu, hv = u0 or 0, v0 or 0, wu or 1, hv or 1
 	local m = masks[name] or {}
 	local px = {}
 	for row = 0, FOG_N - 1 do
-		local z = FOG_N - 1 - row -- north up
-		for x = 0, FOG_N - 1 do
+		local fv = min(floor((v0 + (row + 0.5) / FOG_N * hv) * FOG_N), FOG_N - 1)
+		local z = FOG_N - 1 - fv -- north up
+		for col = 0, FOG_N - 1 do
+			local x = min(floor((u0 + (col + 0.5) / FOG_N * wu) * FOG_N), FOG_N - 1)
 			px[#px + 1] = m[z * FOG_N + x + 1] and "\0\0\0\0" or "\218\200\160\242"
 		end
 	end
@@ -207,13 +212,19 @@ end
 -- Item and formspec
 ----------------------------------------------------------------------------
 
-local zoomed = {} -- player name -> true when showing the region view
-local views = {}  -- player name -> {tx, ty, n}: the tile shown (n = tiles per side)
+-- player name -> {k, cu, cv, u0, v0, wu, hv}: zoom level (index into
+-- ZOOMS), view centre and the window last shown (map units, north up)
+local views = {}
 local picks = {}  -- player name -> {x, z}: the point picked on the map
 local chosen = {} -- player name -> index of the waypoint selected in the list
 local huds = {}   -- player name -> HUD ids of their waypoint markers
 
 local PICK_N = 32      -- clickable cells per side of the map
+-- Zoom levels. Formspecs cannot report where an image was clicked, so the
+-- map is covered by PICK_N x PICK_N buttons; zooming in (a [combine crop of
+-- the map image) makes them fine enough: at 64x a cell is about one grid
+-- cell of the world.
+local ZOOMS = {1, 4, 16, 64}
 local MAX_WAYPOINTS = 30
 local WP_COLOUR = 0xffd040
 
@@ -313,22 +324,23 @@ local function show_map(player)
 	-- (server admins see it all; their exploration is still recorded)
 	local full = core.check_player_privs(name, {server = true})
 	local can_tp = core.check_player_privs(name, {teleport = true})
-	local base, fog = TEX, not full and fog_texture(name) or nil
-	local tx, ty, n = 0, 0, 1
-	if zoomed[name] then
-		-- one tile of a 4x4 sheet, the one the player is in
-		n = 4
-		tx, ty = min(floor(u * 4), 3), min(floor(v * 4), 3)
-		local sheet = ("^[sheet:4x4:%d,%d"):format(tx, ty)
-		base = TEX .. sheet
-		if fog then fog = "(" .. fog .. ")" .. sheet end
-	end
-	views[name] = {tx, ty, n}
+	-- the window shown: whole pixels of the base image around the centre
+	local view = views[name]
+	if not view then view = {k = 1, cu = 0.5, cv = 0.5}; views[name] = view end
+	local zoom = ZOOMS[view.k]
+	local pw, ph = floor(MAP_PX / zoom), floor(MAP_H / zoom)
+	local px0 = min(max(floor(view.cu * MAP_PX - pw / 2 + 0.5), 0), MAP_PX - pw)
+	local py0 = min(max(floor(view.cv * MAP_H - ph / 2 + 0.5), 0), MAP_H - ph)
+	local u0, v0, wu, hv = px0 / MAP_PX, py0 / MAP_H, pw / MAP_PX, ph / MAP_H
+	view.u0, view.v0, view.wu, view.hv = u0, v0, wu, hv
+	local base = zoom == 1 and TEX
+		or ("[combine:%dx%d:%d,%d=%s"):format(pw, ph, -px0, -py0, TEX)
+	local fog = not full and fog_texture(name, u0, v0, wu, hv) or nil
 	local S0, size = 0.3, 11.4
 	-- map position of a world point, or nil outside the view
 	local function place(x, z)
 		local mu, mv = to_map(x, z)
-		mu, mv = mu * n - tx, mv * n - ty
+		mu, mv = (mu - u0) / wu, (mv - v0) / hv
 		if mu < 0 or mv < 0 or mu > 1 or mv > 1 then return nil end
 		return S0 + mu * size, S0 + mv * size
 	end
@@ -392,7 +404,11 @@ local function show_map(player)
 	add(("textlist[12.1,6.1;4.8,4.6;wplist;%s;%d]"):format(table.concat(items, ","), chosen[name] or 0))
 	add("button[12.1,10.9;4.8,0.8;delwp;Remove waypoint]")
 	add(("label[0.3,12.2;%s]"):format(esc(("Position %d, %d (height %d)"):format(pos.x, pos.z, pos.y))))
-	add(("button[7.4,11.95;2.2,0.8;zoom;%s]"):format(zoomed[name] and "World" or "Region"))
+	add(("label[0.3,12.7;%s]"):format(esc(("Zoom %dx: each click square is about %d nodes across"):format(
+		zoom, floor(wu * X * blocksize / PICK_N + 0.5)))))
+	add("button[4.6,11.95;0.9,0.8;zoomout;-]")
+	add("button[5.6,11.95;0.9,0.8;zoomin;+]")
+	add("button[6.6,11.95;3,0.8;me;Centre on me]")
 	add("button_exit[9.8,11.95;2,0.8;close;Close]")
 	core.show_formspec(name, "geoform:world_map", table.concat(fs))
 end
@@ -417,9 +433,9 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 	for key in pairs(fields) do
 		local i, j = key:match("^p(%d+)_(%d+)$")
 		if i then
-			local view = views[name] or {0, 0, 1}
-			local u = (view[1] + (tonumber(i) + 0.5) / PICK_N) / view[3]
-			local v = (view[2] + (tonumber(j) + 0.5) / PICK_N) / view[3]
+			local view = views[name] or {u0 = 0, v0 = 0, wu = 1, hv = 1}
+			local u = view.u0 + (tonumber(i) + 0.5) / PICK_N * view.wu
+			local v = view.v0 + (tonumber(j) + 0.5) / PICK_N * view.hv
 			local x, z = to_world(u, v)
 			picks[name] = {x = x, z = z}
 			break
@@ -435,8 +451,24 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 		end
 	end
 	local pick = picks[name]
-	if fields.zoom then
-		zoomed[name] = not zoomed[name] or nil
+	local view = views[name]
+	if (fields.zoomin or fields.zoomout or fields.me) and view then
+		if fields.zoomin then
+			-- in around the picked point (or the middle of the view)
+			if pick then view.cu, view.cv = to_map(pick.x, pick.z) end
+			view.k = min(view.k + 1, #ZOOMS)
+		elseif fields.zoomout then
+			view.k = max(view.k - 1, 1)
+		else
+			local pos = player:get_pos()
+			view.cu, view.cv = to_map(pos.x, pos.z)
+			if view.k == 1 then view.k = 2 end
+		end
+		-- keep the centre where the window actually is after clamping
+		local zoom = ZOOMS[view.k]
+		local hw, hh = 0.5 / zoom, 0.5 / zoom
+		view.cu = min(max(view.cu, hw), 1 - hw)
+		view.cv = min(max(view.cv, hh), 1 - hh)
 	elseif fields.addwp and pick then
 		if #list >= MAX_WAYPOINTS then
 			core.chat_send_player(name, ("You can keep up to %d waypoints."):format(MAX_WAYPOINTS))
@@ -745,6 +777,7 @@ core.register_on_mods_loaded(function()
 	local maps, meta = geoform.maps, geoform.meta
 	if not maps or not meta then return end
 	X, Z, blocksize = meta.X, meta.Y, meta.blocksize or geoform.settings.blocksize
+	MAP_H = floor(MAP_PX * Z / X + 0.5)
 	local S = geoform.settings
 	offx = S.center and blocksize * X / 2 or 0
 	offz = S.center and blocksize * Z / 2 or 0
@@ -776,6 +809,6 @@ end)
 
 core.register_on_leaveplayer(function(player)
 	local name = player:get_player_name()
-	masks[name], zoomed[name], views[name] = nil, nil, nil
+	masks[name], views[name] = nil, nil
 	picks[name], chosen[name], huds[name] = nil, nil, nil
 end)

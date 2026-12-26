@@ -403,21 +403,23 @@ Players with the `server` privilege can start one with `/quake`.
 
 ## World Map
 
-The **World Map** item (`geoform:world_map`) shows the whole world as the
-grid draws it: relief shading, seas by depth, lakes, rivers and land
+The **World Map** item (`geoform:world_map`) shows the whole world as
+the grid draws it: relief shading, seas by depth, lakes, rivers and land
 coloured by climate, with snow on the high peaks. A red marker shows
-where you are; **Region** zooms into the sixteenth of the world you are
-in. Places you have not been yet stay under parchment: the map remembers
-every part of the world you have walked within about half a kilometre
-of, separately for each player. Players with the `server` privilege see
-the whole map without fog.
+where you are; **+** and **-** zoom in and out (up to 64 times, around
+the picked point), **Centre on me** zooms to where you are. Places you
+have not been yet stay under parchment: the map remembers every part of
+the world you have walked within about half a kilometre of, separately
+for each player. Players with the `server` privilege see the whole map
+without fog.
 
-Click the map to pick a point (or type its X and Z). **Add waypoint**
-keeps it, with a name: waypoints are marked on the map and shown in the
-world as markers with their distance, up to 30 per player. Selecting a
-waypoint in the list picks it again. Players with the `teleport`
-privilege get **Teleport there**, which sets them on the ground at the
-picked point.
+Click the map to pick a point (or type its X and Z); zoomed in all the
+way, a click is as precise as the world grid (about 30 nodes). **Add
+waypoint** keeps it, with a name: waypoints are marked on the map and
+shown in the world as markers with their distance, up to 30 per player.
+Selecting a waypoint in the list picks it again. Players with the
+`teleport` privilege get **Teleport there**, which sets them on the
+ground at the picked point.
 
 Sneak and place the map on a wall to hang it there: a 2x2 picture of the
 map with the parts its owner had explored, refreshed whenever the owner
