@@ -5,7 +5,8 @@
 -- Players with the server privilege see the whole map, without fog.
 -- Clicking the map picks a point: it can be kept as a waypoint (shown on
 -- the map and as a marker in the world), and players with the teleport
--- privilege can jump there.
+-- privilege can jump there. Sneak-placing the map on a wall hangs it there
+-- as a 2x2 picture showing what its owner has explored.
 --
 -- The base image is rendered once per world and cached in the world's
 -- grid folder; it is sent to clients as media. Exploration is kept per
@@ -468,6 +469,190 @@ core.register_on_joinplayer(function(player)
 	if ready then show_huds(player) end
 end)
 
+----------------------------------------------------------------------------
+-- Wall map: a 2x2 picture on a wall
+----------------------------------------------------------------------------
+-- An invisible node holds the bottom-left square and carries the selection
+-- box over all four; invisible filler nodes keep the other three free; the
+-- picture is an upright_sprite entity in front of the wall. Its texture is
+-- the map with the owner's fog, baked when it is hung and refreshed when
+-- the owner right-clicks it.
+
+local WALL = "geoform:wall_map"
+local PART = "geoform:wall_map_part"
+local PICTURE = "geoform:wall_map_picture"
+
+-- The four squares of a wall map at anchor pos, facing the wall in
+-- direction d (horizontal unit vector): bottom-left, right, top-left,
+-- top-right, and the right-hand direction.
+local function squares(pos, d)
+	local right = vector.new(d.z, 0, -d.x)
+	local up = vector.new(0, 1, 0)
+	return {pos, pos + right, pos + up, pos + right + up}, right
+end
+
+local function wall_dir(param2)
+	return core.facedir_to_dir(param2 % 4)
+end
+
+local function picture_texture(meta)
+	local fog = meta:get_string("fog")
+	return fog ~= "" and TEX .. "^(" .. fog .. ")" or TEX
+end
+
+local function find_pictures(pos)
+	local d = wall_dir(core.get_node(pos).param2)
+	local _, right = squares(pos, d)
+	local centre = pos + right * 0.5 + vector.new(0, 0.5, 0) + d * 0.47
+	local found = {}
+	for _, obj in ipairs(core.get_objects_inside_radius(centre, 0.3)) do
+		local ent = obj:get_luaentity()
+		if ent and ent.name == PICTURE then found[#found + 1] = obj end
+	end
+	return found, centre, d
+end
+
+local function ensure_picture(pos)
+	local node = core.get_node(pos)
+	if node.name ~= WALL then return end
+	local found, centre, d = find_pictures(pos)
+	local tex = picture_texture(core.get_meta(pos))
+	local obj = found[1]
+	if not obj then
+		obj = core.add_entity(centre, PICTURE, core.serialize({anchor = pos}))
+		if not obj then return end
+	end
+	obj:set_yaw(core.dir_to_yaw(-d))
+	obj:set_properties({textures = {tex, tex}})
+end
+
+local function remove_pictures(pos)
+	for _, obj in ipairs((find_pictures(pos))) do obj:remove() end
+end
+
+-- The owner's explored area as the picture's fog ("" for admins).
+local function owner_fog(player)
+	local name = player:get_player_name()
+	explore(player)
+	if core.check_player_privs(name, {server = true}) then return "" end
+	return fog_texture(name)
+end
+
+local function hang(itemstack, placer, pointed)
+	local under, above = pointed.under, pointed.above
+	local d = vector.subtract(under, above)
+	if d.y ~= 0 then return false end
+	local name = placer:get_player_name()
+	local list = squares(above, d)
+	for _, p in ipairs(list) do
+		local def = core.registered_nodes[core.get_node(p).name]
+		if not def or not def.buildable_to then
+			core.chat_send_player(name, "A wall map needs a free space two blocks wide and two high.")
+			return false
+		end
+		if core.is_protected(p, name) then
+			core.record_protection_violation(p, name)
+			return false
+		end
+	end
+	core.set_node(list[1], {name = WALL, param2 = core.dir_to_facedir(d)})
+	for k = 2, 4 do core.set_node(list[k], {name = PART}) end
+	local meta = core.get_meta(list[1])
+	meta:set_string("owner", name)
+	meta:set_string("fog", owner_fog(placer))
+	meta:set_string("infotext", ("World map (%s)"):format(name))
+	ensure_picture(list[1])
+	if not core.is_creative_enabled(name) then itemstack:take_item() end
+	return true
+end
+
+core.register_node(WALL, {
+	description = "World Map (on a wall)",
+	drawtype = "airlike",
+	paramtype = "light",
+	paramtype2 = "facedir",
+	sunlight_propagates = true,
+	walkable = false,
+	floodable = false,
+	selection_box = {type = "fixed", fixed = {-0.5, -0.5, 0.4375, 1.5, 1.5, 0.5}},
+	groups = {dig_immediate = 2, not_in_creative_inventory = 1},
+	drop = "geoform:world_map",
+	on_rightclick = function(pos, node, clicker, itemstack)
+		if not clicker or not clicker:is_player() then return itemstack end
+		if clicker:get_player_name() == core.get_meta(pos):get_string("owner") then
+			core.get_meta(pos):set_string("fog", owner_fog(clicker))
+		end
+		ensure_picture(pos)
+		show_map(clicker)
+		return itemstack
+	end,
+	on_destruct = function(pos)
+		remove_pictures(pos)
+		local list = squares(pos, wall_dir(core.get_node(pos).param2))
+		for k = 2, 4 do
+			if core.get_node(list[k]).name == PART then core.remove_node(list[k]) end
+		end
+	end,
+})
+
+core.register_node(PART, {
+	description = "World Map (on a wall, part)",
+	drawtype = "airlike",
+	paramtype = "light",
+	sunlight_propagates = true,
+	walkable = false,
+	pointable = false,
+	diggable = false,
+	buildable_to = false,
+	floodable = false,
+	groups = {not_in_creative_inventory = 1},
+	drop = "",
+})
+
+core.register_entity(PICTURE, {
+	initial_properties = {
+		visual = "upright_sprite",
+		visual_size = {x = 2, y = 2},
+		textures = {TEX, TEX},
+		physical = false,
+		collide_with_objects = false,
+		pointable = false,
+		static_save = true,
+	},
+	on_activate = function(self, staticdata)
+		local data = core.deserialize(staticdata or "") or {}
+		self.anchor = data.anchor and vector.new(data.anchor)
+		local name = self.anchor and core.get_node(self.anchor).name
+		-- gone when its wall map is (left alone while that is not loaded)
+		if not self.anchor or (name ~= WALL and name ~= "ignore") then
+			self.object:remove()
+			return
+		end
+		if name == WALL then
+			-- only one picture per wall map
+			for _, obj in ipairs((find_pictures(self.anchor))) do
+				if obj ~= self.object then self.object:remove(); return end
+			end
+			self.object:set_properties({textures = {picture_texture(core.get_meta(self.anchor))}})
+		end
+	end,
+	get_staticdata = function(self)
+		return core.serialize({anchor = self.anchor})
+	end,
+})
+
+-- A picture lost while its wall map stayed (for example an unloaded block)
+-- comes back when the wall map is loaded again.
+core.register_lbm({
+	label = "Restore wall map pictures",
+	name = "geoform:wall_map_picture",
+	nodenames = {WALL},
+	run_at_every_load = true,
+	action = function(pos)
+		core.after(1, ensure_picture, pos)
+	end,
+})
+
 -- Inventory image: a little folded map, drawn here so the mod ships no
 -- textures.
 local function icon()
@@ -499,7 +684,7 @@ local function icon()
 end
 
 core.register_craftitem("geoform:world_map", {
-	description = "World Map\nShows the whole world and where you are.",
+	description = "World Map\nShows the whole world and where you are.\nSneak-place it on a wall to hang it there.",
 	inventory_image = icon(),
 	stack_max = 1,
 	groups = {flammable = 3},
@@ -509,6 +694,24 @@ core.register_craftitem("geoform:world_map", {
 	end,
 	on_secondary_use = function(itemstack, user)
 		if user and user:is_player() then show_map(user) end
+		return itemstack
+	end,
+	-- sneak + place on a wall: hang it there; otherwise right-click the
+	-- node as usual (doors, chests, wall maps) or open the map
+	on_place = function(itemstack, placer, pointed)
+		if not placer or not placer:is_player() then return itemstack end
+		local sneak = placer:get_player_control().sneak
+		if sneak and pointed.type == "node" then
+			if hang(itemstack, placer, pointed) then return itemstack end
+		end
+		if not sneak and pointed.type == "node" then
+			local node = core.get_node(pointed.under)
+			local def = core.registered_nodes[node.name]
+			if def and def.on_rightclick then
+				return def.on_rightclick(pointed.under, node, placer, itemstack, pointed) or itemstack
+			end
+		end
+		show_map(placer)
 		return itemstack
 	end,
 })

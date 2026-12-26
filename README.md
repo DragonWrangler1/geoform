@@ -419,6 +419,11 @@ waypoint in the list picks it again. Players with the `teleport`
 privilege get **Teleport there**, which sets them on the ground at the
 picked point.
 
+Sneak and place the map on a wall to hang it there: a 2x2 picture of the
+map with the parts its owner had explored, refreshed whenever the owner
+right-clicks it. Right-clicking a wall map opens the map for anyone.
+Digging it gives the World Map back.
+
 Craft it from eight paper around a mese crystal fragment (in other games:
 a compass, redstone or an iron ingot, whichever the game has). The image
 is drawn once per world (well under a second) and kept in the world's
