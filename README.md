@@ -412,6 +412,13 @@ every part of the world you have walked within about half a kilometre
 of, separately for each player. Players with the `server` privilege see
 the whole map without fog.
 
+Click the map to pick a point (or type its X and Z). **Add waypoint**
+keeps it, with a name: waypoints are marked on the map and shown in the
+world as markers with their distance, up to 30 per player. Selecting a
+waypoint in the list picks it again. Players with the `teleport`
+privilege get **Teleport there**, which sets them on the ground at the
+picked point.
+
 Craft it from eight paper around a mese crystal fragment (in other games:
 a compass, redstone or an iron ingot, whichever the game has). The image
 is drawn once per world (well under a second) and kept in the world's

@@ -3,6 +3,9 @@
 -- (relief shading, seas, lakes, rivers and climate colours), with the
 -- holder's position and fog over the parts they have not explored yet.
 -- Players with the server privilege see the whole map, without fog.
+-- Clicking the map picks a point: it can be kept as a waypoint (shown on
+-- the map and as a marker in the world), and players with the teleport
+-- privilege can jump there.
 --
 -- The base image is rendered once per world and cached in the world's
 -- grid folder; it is sent to clients as media. Exploration is kept per
@@ -204,6 +207,97 @@ end
 ----------------------------------------------------------------------------
 
 local zoomed = {} -- player name -> true when showing the region view
+local views = {}  -- player name -> {tx, ty, n}: the tile shown (n = tiles per side)
+local picks = {}  -- player name -> {x, z}: the point picked on the map
+local chosen = {} -- player name -> index of the waypoint selected in the list
+local huds = {}   -- player name -> HUD ids of their waypoint markers
+
+local PICK_N = 32      -- clickable cells per side of the map
+local MAX_WAYPOINTS = 30
+local WP_COLOUR = 0xffd040
+
+-- Ground (or water) height at a world position, from the grid.
+local GH, GW = {}, {}
+local function ground(x, z)
+	geoform.grid().generate_columns(floor(x), floor(z), 1, 1, GH, GW, nil, false)
+	local h, w = GH[1], GW[1]
+	return (w and w > h) and floor(w) or h
+end
+
+-- World position <-> map position (0..1, north up).
+local function to_map(x, z)
+	return (x + offx) / (X * blocksize), 1 - (z + offz) / (Z * blocksize)
+end
+local function to_world(u, v)
+	return floor(u * X * blocksize - offx), floor((1 - v) * Z * blocksize - offz)
+end
+
+----------------------------------------------------------------------------
+-- Waypoints (player meta, JSON list of {name, x, y, z})
+----------------------------------------------------------------------------
+
+local function get_waypoints(player)
+	local s = player:get_meta():get_string("geoform:waypoints")
+	local list = s ~= "" and core.parse_json(s) or nil
+	return type(list) == "table" and list or {}
+end
+
+local function show_huds(player)
+	local name = player:get_player_name()
+	for _, id in ipairs(huds[name] or {}) do player:hud_remove(id) end
+	local ids = {}
+	for _, wp in ipairs(get_waypoints(player)) do
+		ids[#ids + 1] = player:hud_add({
+			type = "waypoint",
+			name = wp.name,
+			text = "m",
+			number = WP_COLOUR,
+			world_pos = {x = wp.x, y = wp.y + 1, z = wp.z},
+		})
+	end
+	huds[name] = ids
+end
+
+local function set_waypoints(player, list)
+	player:get_meta():set_string("geoform:waypoints", core.write_json(list))
+	show_huds(player)
+end
+
+----------------------------------------------------------------------------
+-- Teleport
+----------------------------------------------------------------------------
+
+-- Moves the player to the ground at x, z. The height comes from the grid
+-- first (the area may not exist yet); once the area is generated the
+-- player is set on the topmost solid node of the column.
+local function teleport(player, x, z)
+	local name = player:get_player_name()
+	local y = ground(x, z) + 2
+	player:set_pos({x = x, y = y, z = z})
+	local p1, p2 = {x = x, y = y - 40, z = z}, {x = x, y = y + 40, z = z}
+	core.emerge_area(p1, p2, function(_, _, remaining)
+		if remaining > 0 then return end
+		local pl = core.get_player_by_name(name)
+		if not pl then return end
+		local pos = pl:get_pos()
+		if math.abs(pos.x - x) > 2 or math.abs(pos.z - z) > 2 then return end
+		for yy = p2.y, p1.y, -1 do
+			local node = core.get_node({x = x, y = yy, z = z})
+			local def = core.registered_nodes[node.name]
+			if node.name ~= "ignore" and def and (def.walkable or def.liquidtype ~= "none") then
+				if math.abs(pos.y - (yy + 1)) > 1 then
+					pl:set_pos({x = x, y = yy + 1, z = z})
+				end
+				return
+			end
+		end
+	end)
+	core.chat_send_player(name, ("Teleported to %d, %d."):format(x, z))
+end
+
+----------------------------------------------------------------------------
+-- Formspec
+----------------------------------------------------------------------------
 
 local function show_map(player)
 	local name = player:get_player_name()
@@ -213,49 +307,165 @@ local function show_map(player)
 	end
 	explore(player)
 	local pos = player:get_pos()
-	local u = (pos.x + offx) / (X * blocksize)
-	local v = 1 - (pos.z + offz) / (Z * blocksize)
+	local u, v = to_map(pos.x, pos.z)
 	u, v = min(max(u, 0), 1), min(max(v, 0), 1)
 	-- (server admins see it all; their exploration is still recorded)
 	local full = core.check_player_privs(name, {server = true})
+	local can_tp = core.check_player_privs(name, {teleport = true})
 	local base, fog = TEX, not full and fog_texture(name) or nil
-	local zoom = zoomed[name]
-	local mu, mv = u, v
-	if zoom then
+	local tx, ty, n = 0, 0, 1
+	if zoomed[name] then
 		-- one tile of a 4x4 sheet, the one the player is in
-		local tx, ty = min(floor(u * 4), 3), min(floor(v * 4), 3)
+		n = 4
+		tx, ty = min(floor(u * 4), 3), min(floor(v * 4), 3)
 		local sheet = ("^[sheet:4x4:%d,%d"):format(tx, ty)
 		base = TEX .. sheet
 		if fog then fog = "(" .. fog .. ")" .. sheet end
-		mu, mv = u * 4 - tx, v * 4 - ty
 	end
+	views[name] = {tx, ty, n}
 	local S0, size = 0.3, 11.4
-	local mx, my = S0 + mu * size, S0 + mv * size
+	-- map position of a world point, or nil outside the view
+	local function place(x, z)
+		local mu, mv = to_map(x, z)
+		mu, mv = mu * n - tx, mv * n - ty
+		if mu < 0 or mv < 0 or mu > 1 or mv > 1 then return nil end
+		return S0 + mu * size, S0 + mv * size
+	end
+	local esc = core.formspec_escape
 	local fs = {
 		"formspec_version[4]",
-		"size[12,13]",
+		"size[17.4,13]",
 		"bgcolor[#00000088;true]",
 		"box[0.2,0.2;11.6,11.6;#4a3b28]",
-		("image[%f,%f;%f,%f;%s]"):format(S0, S0, size, size, core.formspec_escape(base)),
-		fog and ("image[%f,%f;%f,%f;%s]"):format(S0, S0, size, size, core.formspec_escape(fog)) or "",
-		("box[%f,%f;0.24,0.24;#000000]"):format(mx - 0.12, my - 0.12),
-		("box[%f,%f;0.16,0.16;#ff3030]"):format(mx - 0.08, my - 0.08),
-		("label[0.3,12.2;%s]"):format(core.formspec_escape(
-			("Position %d, %d (height %d)"):format(pos.x, pos.z, pos.y))),
-		("button[7.4,11.95;2.2,0.8;zoom;%s]"):format(zoom and "World" or "Region"),
-		"button_exit[9.8,11.95;2,0.8;close;Close]",
+		("image[%f,%f;%f,%f;%s]"):format(S0, S0, size, size, esc(base)),
+		fog and ("image[%f,%f;%f,%f;%s]"):format(S0, S0, size, size, esc(fog)) or "",
 	}
+	local function add(s) fs[#fs + 1] = s end
+	-- waypoints
+	local list = get_waypoints(player)
+	local items = {}
+	for k, wp in ipairs(list) do
+		local mx, my = place(wp.x, wp.z)
+		if mx then
+			add(("box[%f,%f;0.2,0.2;#000000]"):format(mx - 0.1, my - 0.1))
+			add(("box[%f,%f;0.12,0.12;#ffd040]"):format(mx - 0.06, my - 0.06))
+			add(("label[%f,%f;%s]"):format(mx + 0.15, my, esc(wp.name)))
+		end
+		items[k] = esc(("%s (%d, %d)"):format(wp.name, wp.x, wp.z))
+	end
+	-- the picked point
+	local pick = picks[name]
+	if pick then
+		local mx, my = place(pick.x, pick.z)
+		if mx then
+			add(("box[%f,%f;0.36,0.06;#ffffff]"):format(mx - 0.18, my - 0.03))
+			add(("box[%f,%f;0.06,0.36;#ffffff]"):format(mx - 0.03, my - 0.18))
+		end
+	end
+	-- the player
+	local mx, my = place(pos.x, pos.z)
+	if mx then
+		add(("box[%f,%f;0.24,0.24;#000000]"):format(mx - 0.12, my - 0.12))
+		add(("box[%f,%f;0.16,0.16;#ff3030]"):format(mx - 0.08, my - 0.08))
+	end
+	-- clickable cells over the map
+	local cs = size / PICK_N
+	for j = 0, PICK_N - 1 do
+		for i = 0, PICK_N - 1 do
+			add(("image_button[%.3f,%.3f;%.3f,%.3f;blank.png;p%d_%d;;false;false]"):format(
+				S0 + i * cs, S0 + j * cs, cs, cs, i, j))
+		end
+	end
+	-- side panel
+	local px, pz = pick and pick.x or floor(pos.x), pick and pick.z or floor(pos.z)
+	add("label[12.1,0.5;Click the map to pick a point.]")
+	add(("field[12.1,1.2;2.3,0.8;px;X;%d]"):format(px))
+	add(("field[14.6,1.2;2.3,0.8;pz;Z;%d]"):format(pz))
+	add("field_close_on_enter[px;false]")
+	add("field_close_on_enter[pz;false]")
+	add("field[12.1,2.6;4.8,0.8;wpname;Waypoint name;]")
+	add("field_close_on_enter[wpname;false]")
+	add("button[12.1,3.6;4.8,0.8;addwp;Add waypoint]")
+	if can_tp then add("button[12.1,4.5;4.8,0.8;tp;Teleport there]") end
+	add("label[12.1,5.8;Waypoints]")
+	add(("textlist[12.1,6.1;4.8,4.6;wplist;%s;%d]"):format(table.concat(items, ","), chosen[name] or 0))
+	add("button[12.1,10.9;4.8,0.8;delwp;Remove waypoint]")
+	add(("label[0.3,12.2;%s]"):format(esc(("Position %d, %d (height %d)"):format(pos.x, pos.z, pos.y))))
+	add(("button[7.4,11.95;2.2,0.8;zoom;%s]"):format(zoomed[name] and "World" or "Region"))
+	add("button_exit[9.8,11.95;2,0.8;close;Close]")
 	core.show_formspec(name, "geoform:world_map", table.concat(fs))
+end
+
+local function clamp_world(x, z)
+	local x0, z0 = to_world(0, 1)
+	local x1, z1 = to_world(1, 0)
+	return min(max(x, x0), x1 - 1), min(max(z, z0), z1 - 1)
 end
 
 core.register_on_player_receive_fields(function(player, formname, fields)
 	if formname ~= "geoform:world_map" then return end
-	if fields.zoom then
-		local name = player:get_player_name()
-		zoomed[name] = not zoomed[name] or nil
-		show_map(player)
+	if fields.quit then return true end
+	local name = player:get_player_name()
+	-- typed coordinates
+	local fx, fz = tonumber(fields.px), tonumber(fields.pz)
+	if fx and fz then
+		local x, z = clamp_world(floor(fx), floor(fz))
+		picks[name] = {x = x, z = z}
 	end
+	-- a click on the map
+	for key in pairs(fields) do
+		local i, j = key:match("^p(%d+)_(%d+)$")
+		if i then
+			local view = views[name] or {0, 0, 1}
+			local u = (view[1] + (tonumber(i) + 0.5) / PICK_N) / view[3]
+			local v = (view[2] + (tonumber(j) + 0.5) / PICK_N) / view[3]
+			local x, z = to_world(u, v)
+			picks[name] = {x = x, z = z}
+			break
+		end
+	end
+	local list = get_waypoints(player)
+	if fields.wplist then
+		local ev = core.explode_textlist_event(fields.wplist)
+		local wp = list[ev.index]
+		if wp then
+			chosen[name] = ev.index
+			picks[name] = {x = wp.x, z = wp.z}
+		end
+	end
+	local pick = picks[name]
+	if fields.zoom then
+		zoomed[name] = not zoomed[name] or nil
+	elseif fields.addwp and pick then
+		if #list >= MAX_WAYPOINTS then
+			core.chat_send_player(name, ("You can keep up to %d waypoints."):format(MAX_WAYPOINTS))
+		else
+			local label = (fields.wpname or ""):gsub("^%s+", ""):gsub("%s+$", ""):sub(1, 40)
+			if label == "" then label = "Waypoint " .. (#list + 1) end
+			list[#list + 1] = {name = label, x = pick.x, y = ground(pick.x, pick.z), z = pick.z}
+			set_waypoints(player, list)
+			chosen[name] = #list
+		end
+	elseif fields.delwp then
+		local k = chosen[name]
+		if k and list[k] then
+			table.remove(list, k)
+			set_waypoints(player, list)
+			chosen[name] = nil
+		end
+	elseif fields.tp and pick then
+		if core.check_player_privs(name, {teleport = true}) then
+			teleport(player, pick.x, pick.z)
+			core.close_formspec(name, "geoform:world_map")
+			return true
+		end
+	end
+	show_map(player)
 	return true
+end)
+
+core.register_on_joinplayer(function(player)
+	if ready then show_huds(player) end
 end)
 
 -- Inventory image: a little folded map, drawn here so the mod ships no
@@ -362,6 +572,7 @@ core.register_globalstep(function(dtime)
 end)
 
 core.register_on_leaveplayer(function(player)
-	masks[player:get_player_name()] = nil
-	zoomed[player:get_player_name()] = nil
+	local name = player:get_player_name()
+	masks[name], zoomed[name], views[name] = nil, nil, nil
+	picks[name], chosen[name], huds[name] = nil, nil, nil
 end)
