@@ -30,6 +30,26 @@ return function(C)
 	local MARSH = {} -- per bordered column: 0, 1 = pool, 2 = channel
 	local marsh_maps, marsh_bx, mbuf1, mbuf2 = nil, nil, {}, {}
 
+	-- Oxbow lakes: in some 48-node cells of the floodplain, a crescent of
+	-- water (part of a ring 7 to 13 nodes across, 2 to 3 wide), wholly
+	-- inside its cell so neighbouring chunks agree.
+	local OXC = 48
+	local function oxbow(x, z)
+		local cx, cz = floor(x / OXC), floor(z / OXC)
+		if rnd(cx, cz, 401) > 0.45 then return false end
+		local ox = cx * OXC + 14 + rnd(cx, cz, 402) * 20
+		local oz = cz * OXC + 14 + rnd(cx, cz, 403) * 20
+		local r = 7 + rnd(cx, cz, 404) * 6
+		local w = 1 + rnd(cx, cz, 405) * 0.6
+		local dx, dz = x - ox, z - oz
+		local d = math.sqrt(dx * dx + dz * dz)
+		if d < r - w or d > r + w then return false end
+		-- the open side of the crescent faces a random way
+		local a = math.atan2(dz, dx) - rnd(cx, cz, 406) * 6.2832
+		a = (a + 9.4248) % 6.2832 - 3.1416
+		return a > -1.9 and a < 1.9
+	end
+
 	local function marsh_prepass(x0, z0, bx, bz)
 		local nb = bx * bz
 		for j = 1, nb do MARSH[j] = 0 end
@@ -62,6 +82,14 @@ return function(C)
 						-- delta channel, open to the sea
 						H[j] = SEA - 2
 						MARSH[j] = 2
+						any = true
+					elseif m > 0.3 and HT[j - 1] >= t and HT[j + 1] >= t and HT[j - bx] >= t
+							and HT[j + bx] >= t and oxbow(x0 + xx, z0 + zz) then
+						-- an oxbow lake: a crescent, two deep, left by a
+						-- meander the river cut off
+						H[j] = t - 2
+						WS[j] = t + 0.5
+						MARSH[j] = 1
 						any = true
 					elseif m > 0.05 and mbuf1[j] > 0.62 - 0.55 * m and HT[j - 1] >= t and HT[j + 1] >= t
 							and HT[j - bx] >= t and HT[j + bx] >= t then

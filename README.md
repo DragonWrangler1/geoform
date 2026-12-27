@@ -400,6 +400,8 @@ Deltas and marshes (`wetlands`; off in worlds made before it existed):
 - Marshes get shallow pools, one node deep and always held in by the
   ground around them, with water lilies on some and reeds (papyrus or
   sugar cane) along the water.
+- Near big rivers the floodplain has oxbow lakes: crescents of water two
+  nodes deep, 7 to 13 nodes across, where a meander was cut off.
 
 Overhangs:
 - On steep ground the surface is reshaped in 3D: each node checks the
