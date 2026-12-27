@@ -204,46 +204,29 @@ function P.register(sea)
 	log("apple_log", GRASS, {"deciduous_forest"}, 0.0015)
 	tree("apple_tree", {GRASS}, {"mixed_forest", "tropical_dry_forest"},
 		noise(0.002, 0.004, 250, 2, 3, 0.66))
-	tree("aspen_tree", {GRASS}, {"deciduous_forest"}, noise(0.0, -0.015, 250, 2, 3, 0.66))
-	tree("aspen_tree", {GRASS, LITTER}, {"mixed_forest"}, noise(0.016, 0.012, 250, 3, 3, 0.66))
-	tree("aspen_tree", {LITTER}, {"boreal_forest", "coniferous_forest"},
-		noise(0.0, 0.006, 250, 4, 3, 0.66))
-	log("aspen_log", GRASS, {"mixed_forest", "deciduous_forest"}, 0.0012)
-	tree("pine_tree", {SNOWY}, {"snowy_taiga"}, noise(0.008, 0.03, 250, 2, 3, 0.66))
-	tree("small_pine_tree", {SNOWY}, {"snowy_taiga"}, noise(0.008, -0.03, 250, 2, 3, 0.66))
-	tree("pine_bush", {SNOWY}, {"snowy_taiga"}, noise(-0.004, 0.01, 100, 137, 3, 0.7))
-	tree("pine_tree", {LITTER}, {"boreal_forest", "coniferous_forest"},
-		noise(0.010, 0.048, 250, 2, 3, 0.66))
-	tree("small_pine_tree", {LITTER}, {"boreal_forest", "coniferous_forest"},
-		noise(0.010, -0.048, 250, 2, 3, 0.66))
-	tree("pine_tree", {GRASS, LITTER}, {"mixed_forest"}, noise(0.008, 0.012, 250, 5, 3, 0.66))
-	log("pine_log", LITTER, {"boreal_forest", "coniferous_forest"}, 0.0018)
-	log("pine_log", SNOWY, {"snowy_taiga"}, 0.0012)
-	tree("acacia_tree", {DRY}, {"savanna"}, noise(0, 0.002, 250, 2, 3, 0.66))
-	log("acacia_log", DRY, {"savanna"}, 0.0008)
-	tree("acacia_tree", {GRASS}, {"tropical_dry_forest"}, noise(0.004, 0.004, 250, 7, 3, 0.66))
-	-- Jungle trees (schematics/jungle_<form>_<n>.mts, made by jungle.lua):
-	-- each form's density is shared by its variants; the tallest go first
-	-- so they get the room. The files have two rows below the ground.
+	-- Geoform's own trees (schematics/<species>_<form>_<n>.mts, made by
+	-- trees.lua): each form's density is shared by its variants, and the
+	-- tallest go first so they get the room. The files have two rows below
+	-- the ground.
 	local spath = core.get_modpath("geoform") .. "/schematics/"
-	local JS = {}
+	local GS = {}
 	for _, f in ipairs(core.get_dir_list(spath, false) or {}) do
-		local form, n = f:match("^jungle_(%a+)_(%d+)%.mts$")
-		if form then
-			JS[form] = JS[form] or {}
-			table.insert(JS[form], {n = tonumber(n), file = spath .. f})
+		local species, form, n = f:match("^(%a+)_(%a+)_(%d+)%.mts$")
+		if species then
+			local key = species .. "_" .. form
+			GS[key] = GS[key] or {}
+			table.insert(GS[key], {n = tonumber(n), file = spath .. f})
 		end
 	end
-	for _, list in pairs(JS) do
+	for _, list in pairs(GS) do
 		table.sort(list, function(a, b) return a.n < b.n end)
 	end
-	local function jungle(form, on, bl, np, extra)
-		local list = JS[form] or {}
+	local function grove(kind, on, bl, np, extra)
+		local list = GS[kind] or {}
 		for i, e in ipairs(list) do
-			local schem = e.file
 			local def = {
 				deco_type = "schematic", place_on = on, sidelen = 16, biomes = biomes(bl),
-				y_min = LAND, y_max = 31000, schematic = schem,
+				y_min = LAND, y_max = 31000, schematic = e.file,
 				flags = CENTER, rotation = "random", place_offset_y = -2,
 			}
 			if type(np) == "number" then
@@ -257,6 +240,37 @@ function P.register(sea)
 			core.register_decoration(def)
 		end
 	end
+	local function jungle(form, ...) grove("jungle_" .. form, ...) end
+
+	-- conifers
+	grove("pine_snowy", {SNOWY}, {"snowy_taiga"}, noise(0.008, 0.03, 250, 2, 3, 0.66))
+	grove("pine_spruce", {LITTER}, {"boreal_forest", "coniferous_forest"},
+		noise(0.010, 0.048, 250, 2, 3, 0.66))
+	grove("pine_spruce", {GRASS, LITTER}, {"mixed_forest"}, noise(0.005, 0.008, 250, 5, 3, 0.66))
+	grove("pine_scots", {LITTER}, {"boreal_forest"}, noise(0.002, 0.004, 250, 6, 3, 0.66))
+	grove("pine_scots", {GRASS, LITTER}, {"mixed_forest"}, noise(0.003, 0.004, 250, 7, 3, 0.66))
+	grove("pine_small", {SNOWY}, {"snowy_taiga"}, noise(0.008, -0.03, 250, 2, 3, 0.66))
+	grove("pine_small", {LITTER}, {"boreal_forest", "coniferous_forest"},
+		noise(0.010, -0.048, 250, 2, 3, 0.66))
+	tree("pine_bush", {SNOWY}, {"snowy_taiga"}, noise(-0.004, 0.01, 100, 137, 3, 0.7))
+	log("pine_log", LITTER, {"boreal_forest", "coniferous_forest"}, 0.0018)
+	log("pine_log", SNOWY, {"snowy_taiga"}, 0.0012)
+	-- aspen and birch
+	grove("aspen_tall", {GRASS}, {"deciduous_forest"}, noise(0.0, -0.015, 250, 2, 3, 0.66))
+	grove("aspen_tall", {GRASS, LITTER}, {"mixed_forest"}, noise(0.009, 0.007, 250, 3, 3, 0.66))
+	grove("aspen_tall", {LITTER}, {"coniferous_forest"}, noise(0.0, 0.004, 250, 4, 3, 0.66))
+	grove("birch_clump", {GRASS, LITTER}, {"mixed_forest", "boreal_forest"},
+		noise(0.003, 0.004, 250, 11, 3, 0.66))
+	grove("birch_single", {GRASS, LITTER}, {"mixed_forest", "boreal_forest", "deciduous_forest"},
+		noise(0.002, 0.004, 250, 12, 3, 0.66))
+	grove("aspen_young", {GRASS, LITTER}, {"mixed_forest", "deciduous_forest"}, 0.002)
+	log("aspen_log", GRASS, {"mixed_forest", "deciduous_forest"}, 0.0012)
+	-- acacia
+	grove("acacia_umbrella", {DRY}, {"savanna"}, noise(0.0008, 0.0024, 250, 2, 3, 0.66))
+	grove("acacia_wide", {DRY}, {"savanna"}, noise(0.0003, 0.001, 250, 13, 3, 0.66))
+	grove("acacia_umbrella", {GRASS}, {"tropical_dry_forest"}, noise(0.004, 0.004, 250, 7, 3, 0.66))
+	log("acacia_log", DRY, {"savanna"}, 0.0008)
+	-- jungle
 	jungle("emergent", {JLITTER}, {"rainforest"}, noise(0.002, 0.004, 250, 2685, 3, 0.7))
 	jungle("canopy", {JLITTER}, {"rainforest"}, 0.045)
 	jungle("canopy", {GRASS}, {"tropical_dry_forest"}, noise(0.01, 0.02, 250, 8, 3, 0.66))

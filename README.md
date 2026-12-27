@@ -537,11 +537,11 @@ plants.
 | Ice | ice sheet | snow and ice, frozen sea |
 | Tundra | tundra | permafrost, moss, snow patches, blueberries |
 | Polar desert | polar desert | gravel and stony permafrost, snow patches |
-| Taiga | snowy taiga, boreal forest | snow under pines; pine and aspen on litter, ferns |
+| Taiga | snowy taiga, boreal forest | snow-laden spruce; spruce, Scots pine and birch on litter, ferns |
 | Temperate desert | temperate desert | silver sand, dry shrubs |
 | Steppe | dry steppe, prairie | dry grass and bare dirt; tall grass and flowers |
 | Shrubland | shrubland | bushes, acacia bushes, dry grass |
-| Temperate forest and rainforest | deciduous, mixed and coniferous forest | apple and aspen; aspen and pine; pine and ferns, from warm to cool and wet |
+| Temperate forest and rainforest | deciduous, mixed and coniferous forest | apple and aspen; aspen, birch, spruce and Scots pine; spruce and ferns, from warm to cool and wet |
 | Hot desert | desert, sand desert | desert sand and cacti; sand over sandstone |
 | Savanna | savanna | acacia, dry grass, wild cotton |
 | Tropical dry forest | tropical dry forest | jungle and acacia trees in grass |
@@ -554,13 +554,20 @@ are the centres of the zones on a test planet; there 90% of the land gets a
 biome of the right zone. The biomes are named `geoform:<name>`, so the
 world's `geoform_biomes.conf` can move them like any other.
 
-The palette has its own jungle trees, 17 schematic files in `schematics/`
-(`jungle_<form>_<n>.mts`, made by `jungle.lua`; its `export()` writes them
-again after a change): emergent giants on buttress roots with flat crowns on
-spreading limbs, canopy trees with leaning or kinked trunks and branching
-crowns, bushy understory trees, and swamp trees on arched stilt roots.
-Leaves hang in short strands under the crowns, and wood runs through every
-leaf clump so they do not decay.
+The palette has its own trees, 58 schematic files in `schematics/`
+(`<species>_<form>_<n>.mts`, made by `trees.lua`; its `export()` writes
+them again after a change, and a new file following the naming is used
+automatically):
+
+| Species | Forms |
+|---|---|
+| Jungle | emergent giants on buttress roots with flat crowns on spreading limbs; canopy trees with leaning or kinked trunks; bushy understory trees; swamp trees on arched stilt roots |
+| Aspen | tall, with a narrow columnar crown; young |
+| Birch | clumps of two or three slender, leaning stems, and single stems, with airy weeping crowns (aspen wood and leaves) |
+| Acacia | umbrella trees with flat, layered pads on forking limbs; wide, leaning trees under one broad crown |
+| Pine | spruce, tall cones of drooping tiers; the same with snow on the tiers (snowy taiga); Scots pine, a bare trunk with a flat crown; small young cones |
+
+Wood runs through every clump of leaves so the leaves do not decay.
 
 The palette replaces the game's biomes and the decorations tied to them.
 Decorations of other mods stay, and flowers, mushrooms, water lilies,
