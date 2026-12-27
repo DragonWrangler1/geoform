@@ -1,12 +1,9 @@
--- geoform/falls.lua
+-- geoform_waterfalls
 -- Mist and sound at waterfalls. The mapgen reports the foot of each fall
 -- it makes (gennotify "geoform:falls"); they are kept in mod storage per
 -- 80-node chunk. Every couple of seconds each player gets drifting spray
 -- and a looping roar from the nearest falls around them, louder and
 -- bigger for taller falls.
-
-local CONF = dofile(geoform.modpath .. "/conf.lua")
-if not CONF.get_bool("waterfall_effects", true) then return end
 
 local floor, min, max, sqrt = math.floor, math.min, math.max, math.sqrt
 local storage = core.get_mod_storage()
@@ -16,6 +13,8 @@ local MAXN = 6       -- nearest falls per player
 local CHUNK = 80
 local SOUND = "geoform_waterfall"
 
+-- (tells the mapgen to look for falls and report them)
+core.ipc_set("geoform:report_falls", true)
 core.set_gen_notify({custom = true}, nil, {"geoform:falls"})
 
 local function chunk_key(x, y, z)

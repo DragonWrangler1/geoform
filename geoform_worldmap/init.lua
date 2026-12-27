@@ -1,4 +1,4 @@
--- geoform/worldmap.lua
+-- geoform_worldmap
 -- World Map item: the whole world drawn from the pregenerated grid
 -- (relief shading, seas, lakes, rivers and climate colours), with the
 -- holder's position and fog over the parts they have not explored yet.
@@ -12,9 +12,6 @@
 -- grid folder; it is sent to clients as media. Exploration is kept per
 -- player in a 128x128 bit mask (player meta), and the fog is sent as a
 -- small inline [png: texture each time the map is opened.
-
-local CONF = dofile(geoform.modpath .. "/conf.lua")
-if not CONF.get_bool("world_map", true) then return end
 
 local floor, min, max = math.floor, math.min, math.max
 local sbyte, schar = string.byte, string.char
@@ -598,7 +595,7 @@ local function hang(itemstack, placer, pointed)
 	return true
 end
 
-core.register_node(WALL, {
+core.register_node(":" .. WALL, {
 	description = "World Map (on a wall)",
 	drawtype = "airlike",
 	paramtype = "light",
@@ -627,7 +624,7 @@ core.register_node(WALL, {
 	end,
 })
 
-core.register_node(PART, {
+core.register_node(":" .. PART, {
 	description = "World Map (on a wall, part)",
 	drawtype = "airlike",
 	paramtype = "light",
@@ -641,7 +638,7 @@ core.register_node(PART, {
 	drop = "",
 })
 
-core.register_entity(PICTURE, {
+core.register_entity(":" .. PICTURE, {
 	initial_properties = {
 		visual = "upright_sprite",
 		visual_size = {x = 2, y = 2},
@@ -677,7 +674,7 @@ core.register_entity(PICTURE, {
 -- comes back when the wall map is loaded again.
 core.register_lbm({
 	label = "Restore wall map pictures",
-	name = "geoform:wall_map_picture",
+	name = ":geoform:wall_map_picture",
 	nodenames = {WALL},
 	run_at_every_load = true,
 	action = function(pos)
@@ -715,7 +712,7 @@ local function icon()
 	return "[png:" .. core.encode_base64(core.encode_png(16, 16, table.concat(px)))
 end
 
-core.register_craftitem("geoform:world_map", {
+core.register_craftitem(":geoform:world_map", {
 	description = "World Map\nShows the whole world and where you are.\nSneak-place it on a wall to hang it there.",
 	inventory_image = icon(),
 	stack_max = 1,

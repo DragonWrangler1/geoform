@@ -1,13 +1,12 @@
--- geoform/quakes.lua
+-- geoform_quakes
 -- Earthquakes on seismic ground: young mountain belts, rifts and volcanic
 -- provinces (from the rock provinces, or the plate boundary flags in
--- worlds made before them). Now and then the ground there trembles for a
+-- worlds made without geology). Now and then the ground there trembles for a
 -- few seconds: the camera shakes, dust puffs up and a low rumble rolls
 -- past. A stronger quake sometimes opens a small spring on a hillside
 -- nearby. Nothing else is moved or broken.
 
 local CONF = dofile(geoform.modpath .. "/conf.lua")
-if not CONF.get_bool("earthquakes", true) then return end
 
 local floor, min, max, random = math.floor, math.min, math.max, math.random
 

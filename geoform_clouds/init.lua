@@ -1,15 +1,13 @@
--- geoform/clouds.lua
+-- geoform_clouds
 -- Cloud base at a height that suits the world's relief. With the tallest
 -- summits standing for the highest mountains on Earth, a cloud base of
 -- about 2.5 km is near a third of their height: hills and most ranges stay
 -- below the clouds, the high peaks rise through them. The engine default
 -- (120) is far lower than that, so clouds would cut through the hills.
--- geoform_cloud_height: 0 = automatic, -1 = leave the clouds alone,
--- anything else is the cloud base y.
+-- geoform_cloud_height: 0 = automatic, anything else is the cloud base y.
 
 local CONF = dofile(geoform.modpath .. "/conf.lua")
 local wanted = tonumber(CONF.get("cloud_height")) or 0
-if wanted < 0 then return end
 
 local SHARE = 1 / 3   -- cloud base as a share of the tallest summit
 local LOWEST = 120    -- never below the engine default

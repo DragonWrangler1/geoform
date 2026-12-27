@@ -63,6 +63,10 @@ per world like any mod:
 | `geoform_autumn` | autumn colours on broadleaf trees in cool country | the biome palette |
 | `geoform_snow` | snow by climate: patchy when cool, complete when cold | the biome palette |
 | `geoform_glaciers` | glacial valleys, fjords and moraines (grid feature) | |
+| `geoform_waterfalls` | spray and a roar at the foot of waterfalls | |
+| `geoform_clouds` | a cloud base that suits the world's relief | |
+| `geoform_quakes` | earthquakes on seismic ground, and the springs they open | |
+| `geoform_worldmap` | the World Map item | |
 
 Feature mods that only decorate the map can be enabled or disabled at any
 time; chunks generated before keep how they were made. Grid features
@@ -647,17 +651,19 @@ the heads of gorges and canyons, cascades, rivers dropping off coastal
 cliffs), it reports the foot of the fall to the server. Players near it
 see spray drifting up from the plunge pool and hear a looping roar, both
 growing with the height of the fall. Up to six falls within 48 nodes are
-active per player. The roar (`sounds/geoform_waterfall.ogg`) is generated
-noise. Turn it off with
-`waterfall_effects = false`.
+active per player. The roar (`geoform_waterfalls/sounds/geoform_waterfall.ogg`)
+is generated noise. This is the
+`geoform_waterfalls` mod; falls are only reported in chunks generated while
+it is enabled.
 
 ## Clouds
 
 The cloud base is set a third of the way up the world's tallest summit
 (about 2.5 km if the summits stand for the Himalaya; never below the
 engine's 120), so hills and most ranges stay below the clouds and the
-high peaks rise through them. `cloud_height` sets it by hand, or `-1`
-leaves the clouds alone.
+high peaks rise through them. `cloud_height` sets it by hand. This is the
+`geoform_clouds` mod; disable it to leave the clouds to the engine and
+other mods.
 
 ## Earthquakes and springs
 
@@ -668,12 +674,13 @@ past. On the most active ground that happens about every half hour of
 play (`quake_interval`). Nothing is moved or broken, but a stronger quake
 sometimes opens a small spring on a hillside nearby: a river water source
 that trickles downhill (`quake_springs`; never in protected areas).
-Players with the `server` privilege can start one with `/quake`.
-`earthquakes = false` turns them off.
+Players with the `server` privilege can start one with `/quake`. This is
+the `geoform_quakes` mod.
 
 ## World Map
 
-The **World Map** item (`geoform:world_map`) shows the whole world as
+The **World Map** item (`geoform:world_map`, from the `geoform_worldmap`
+mod) shows the whole world as
 the grid draws it: relief shading, seas by depth, lakes, rivers and land
 coloured by climate, with snow on the high peaks. A red marker shows
 where you are; **+** and **-** zoom in and out (up to 64 times, around

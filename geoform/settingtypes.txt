@@ -272,31 +272,3 @@ geoform_delta_share (Delta share) float 0.5 0.0 1.0
 # Pools, channels and marsh plants in wetlands, at map time (the deltas
 # themselves are part of the world grid).
 geoform_marshes (Marsh detail) bool true
-[World map]
-# World Map item: the whole world drawn from the grid (relief, seas,
-# lakes, rivers, climate) with your position, and fog over the parts you
-# have not explored yet. Click it to set waypoints, or (with the teleport
-# privilege) to teleport. Craft it from eight paper around a mese crystal
-# fragment (or a compass, redstone or an iron ingot, whatever the game has).
-geoform_world_map (World Map item) bool true
-[Ambience]
-# Spray and a roaring sound at the foot of waterfalls (and rivers falling
-# off coastal cliffs), bigger and louder for taller falls. Only for
-# chunks generated with this on.
-geoform_waterfall_effects (Waterfall mist and sound) bool true
-# Cloud base height (y). 0 = automatic: a third of the way up the world's
-# tallest summit (about 2.5 km on a world whose summits stand for the
-# Himalaya), so the hills stay below the clouds and the high peaks rise
-# through them; never below 120. -1 leaves the clouds to the engine and
-# other mods.
-geoform_cloud_height (Cloud height) int 0 -1 31000
-# Earthquakes on seismic ground (young mountain belts, rifts and volcanic
-# provinces): now and then the ground trembles for a few seconds, with a
-# low rumble and dust. Nothing is moved or broken.
-geoform_earthquakes (Earthquakes) bool true
-# Mean minutes between earthquakes for a player on the most active
-# ground; quieter ground has them proportionally less often.
-geoform_quake_interval (Minutes between earthquakes) float 30 1 1000
-# A stronger earthquake sometimes opens a small spring on a hillside
-# nearby (never in protected areas).
-geoform_quake_springs (Earthquakes open springs) bool true

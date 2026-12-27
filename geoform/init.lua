@@ -628,15 +628,7 @@ core.register_on_respawnplayer(function(player)
 	return place(player)
 end)
 
--- World Map item (after the grid loader above, which it needs).
-dofile(modpath .. "/worldmap.lua")
--- Mist and sound at waterfalls.
-dofile(modpath .. "/falls.lua")
 dofile(modpath .. "/giants.lua")
--- Earthquakes on seismic ground, and the springs they open.
-dofile(modpath .. "/quakes.lua")
--- Cloud base above the hills, a third of the way up the tallest summit.
-dofile(modpath .. "/clouds.lua")
 
 -- With geology, ore follows the rock provinces: the game's own scattered
 -- ores of the kinds the province veins place (coal and the metals) are

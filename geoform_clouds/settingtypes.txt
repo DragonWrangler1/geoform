@@ -1,0 +1,5 @@
+# Cloud base height (y). 0 = automatic: a third of the way up the world's
+# tallest summit (about 2.5 km on a world whose summits stand for the
+# Himalaya), so the hills stay below the clouds and the high peaks rise
+# through them; never below 120.
+geoform_cloud_height (Cloud height) int 0 0 31000

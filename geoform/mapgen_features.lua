@@ -189,7 +189,7 @@ return function(C)
 	-- cell is reported to the server (gennotify "geoform:falls"), which adds
 	-- mist and sound there. Reported by the chunk that holds the foot, so
 	-- stacked chunks don't report it twice.
-	local FALLS = CONF.get_bool("waterfall_effects", true)
+	local FALLS = core.ipc_get("geoform:report_falls") == true -- (geoform_waterfalls)
 	local function water_level(j)
 		local w = WS[j]
 		local t = floor(H[j])
