@@ -127,7 +127,8 @@ local B_water, B_rwater, B_rbed, B_drbed, B_dust, B_wtop, B_dwtop = {}, {}, {}, 
 -- as in the engine's own mapgens (MTG's tundra_highland: stone under
 -- snow). Older worlds keep grass, dirt and sand.
 local BDEF = MSET.biome_defaults
-local function add_biome(id, d)
+-- r: the range and climate biome control gave it (biomes.lua), if any
+local function add_biome(id, d, r)
 	NB = NB + 1
 	local i = NB
 	B_id[i] = id
@@ -135,7 +136,10 @@ local function add_biome(id, d)
 	B_hum[i] = d.humidity_point or 50
 	B_ymin[i] = (d.min_pos and d.min_pos.y) or d.y_min or -31000
 	B_ymax[i] = (d.max_pos and d.max_pos.y) or d.y_max or 31000
-	local w = d.weight or 1
+	if r then
+		B_heat[i], B_hum[i], B_ymin[i], B_ymax[i] = r.heat, r.humidity, r.y_min, r.y_max
+	end
+	local w = r and r.weight or d.weight or 1
 	B_w[i] = 1 / (w > 0 and w or 1)
 	B_top[i] = resolve(d.node_top) or (BDEF and c_stone or c_grass)
 	B_dtop[i] = d.depth_top or 1
@@ -151,9 +155,13 @@ local function add_biome(id, d)
 	B_dwtop[i] = d.depth_water_top or 0
 end
 
-for _, d in pairs(core.registered_biomes) do
-	local id = core.get_biome_id(d.name)
-	if id then add_biome(id, d) end
+do
+	local RB = core.ipc_get("geoform:biomes")
+	for _, d in pairs(core.registered_biomes) do
+		local id = core.get_biome_id(d.name)
+		local r = RB and RB[d.name]
+		if id and not (r and r.off) then add_biome(id, d, r) end
+	end
 end
 
 if NB == 0 then
@@ -276,6 +284,14 @@ local function compile_decorations()
 				c.height = d.height or 1
 				c.hmax = max(d.height_max or 0, c.height)
 				c.offset = d.place_offset_y or 0
+				-- a liquid sunk into the ground (Ethereal's lava pits) is
+				-- only placed where the ground holds it on all four sides
+				if c.offset < 0 then
+					for _, n in ipairs(to_list(d.decoration)) do
+						local nd = core.registered_nodes[aliases[n] or n]
+						if nd and nd.liquidtype == "source" then c.pit = true end
+					end
+				end
 				if d.param2 then
 					c.p2 = d.param2
 					c.p2max = max(d.param2_max or 0, d.param2)
@@ -290,6 +306,13 @@ local function compile_decorations()
 				if flags.place_center_y then f[#f + 1] = "place_center_y" end
 				if flags.place_center_z then f[#f + 1] = "place_center_z" end
 				c.flags = table.concat(f, ",")
+				-- a schematic holding liquid (Ethereal's lava craters)
+				if type(d.schematic) == "table" then
+					for _, n in ipairs(d.schematic.data or {}) do
+						local nd = n.name and core.registered_nodes[aliases[n.name] or n.name]
+						if nd and nd.liquidtype == "source" then c.pit = true end
+					end
+				end
 				if not c.schem then c = nil end
 			else
 				c = nil -- lsystem etc. unsupported
@@ -1180,6 +1203,16 @@ local function generate(vm, minp, maxp)
 										end
 										ok = cnt >= c.num_spawn_by
 									end
+									-- liquid decorations only on flat ground, where
+									-- they cannot spill down a slope
+									if ok and c.pit then
+										local a = TOP[ci - (x - 3 < minp.x and 0 or 3)]
+										local b = TOP[ci + (x + 3 > maxp.x and 0 or 3)]
+										local e = TOP[ci - (z - 3 < minp.z and 0 or 3 * sx)]
+										local f = TOP[ci + (z + 3 > maxp.z and 0 or 3 * sx)]
+										ok = abs(a - top) <= 1 and abs(b - top) <= 1
+											and abs(e - top) <= 1 and abs(f - top) <= 1
+									end
 									if ok and c.simple then
 										local v = vbase + (1 + c.offset) * ystride
 										local nodes = c.nodes
@@ -1190,6 +1223,10 @@ local function generate(vm, minp, maxp)
 										local hgt = c.height
 										if c.hmax > hgt then
 											hgt = hgt + floor(rnd(x + 7, z, di) * (c.hmax - hgt + 1))
+										end
+										if c.pit and (data[v - 1] == c_air or data[v + 1] == c_air
+												or data[v - zstride] == c_air or data[v + zstride] == c_air) then
+											hgt = 0
 										end
 										for _ = 1, hgt do
 											if data[v] ~= c_air and not c.force then break end

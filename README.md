@@ -415,6 +415,64 @@ Caves:
   bed and 4 nodes below the bed of a wet neighbouring column. Near a river
   bank they also stay up to 12 nodes under the surface.
 
+## Biomes from games and mods
+
+Games and mods give their biomes height limits made for the engine's own
+terrain, which seldom rises above 100 nodes. On Geoform's terrain those
+limits would cut a biome off half way up a hill (Ethereal's desert ends at
+y 23, its grassland at 71), and whichever biome has the next nearest
+climate would take over above it. So Geoform sets the height range of
+every biome itself (`biome_control`; off in worlds made before it existed),
+the same way for any game:
+
+- Biomes that share a heat/humidity point are one climate with layers
+  stacked by height (`grassland`, `grassland_dunes`, `grassland_ocean`).
+  The land layer (the one whose name the others extend) reaches up without
+  limit: the climate, cooled by altitude, picks the biome at any height.
+- Layers above it (`tundra_highland`), and climates that only exist high
+  up (Ethereal's `mountain`, Mineclonia's peaks), start at their game
+  height times `biome_highland_scale` (default 3), to suit the taller
+  relief.
+- A land layer the game keeps within 10 nodes of the sea (mangrove, swamp)
+  keeps an upper limit, scaled the same way.
+- Beach, dune and sea layers keep their limits; gaps between layers are
+  closed and the deepest sea layer reaches down without limit.
+- Cave biomes (deep with no top node, or below sea level and named for
+  caves) are not used for the surface. Biomes far from sea level
+  (floatlands, the Nether, the End) are left alone.
+
+Every start writes the result to `geoform_biomes.txt` in the world folder,
+and `/geoform_biomes [filter]` shows it in game. To change it, put rules in
+`geoform_biomes.conf` in the world folder:
+
+```
+# turn a biome off, or back on
+mountain = off
+grassland_under = on
+# set its range (absolute heights) or climate point
+desert.y_max = 400
+mangrove.y_max = 20
+swamp.humidity = 95
+```
+
+Fields: `y_min`, `y_max`, `heat`, `humidity`, `weight`. Mods can do the
+same from Lua before the game starts (add `geoform` to `optional_depends`):
+
+```lua
+if core.get_modpath("geoform") then
+	geoform.biome_rule("mountain", {off = true})
+	geoform.biome_rule("desert", {y_max = 400})
+end
+```
+
+The world file wins over mod rules. Rules only change where a biome goes;
+its nodes, decorations and ores stay the game's.
+
+Decorations that hold a liquid (Ethereal's lava pits and craters, made for
+flat lowland) are only placed on flat ground, and a sunken one only where
+the ground closes it in on all four sides, so they cannot spill down a
+slope.
+
 ## Waterfall mist and sound
 
 Wherever the mapgen makes water fall four nodes or more (waterfalls at

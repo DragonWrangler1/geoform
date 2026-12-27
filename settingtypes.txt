@@ -293,6 +293,19 @@ geoform_fall_rim (Waterfall rims) bool true
 # soil biomes is kept out of its surface. (Off in worlds made before this
 # existed, which have grass under the snow there.)
 geoform_biome_defaults (Engine biome defaults) bool true
+
+# Geoform sets the height range of every biome: biomes sharing a climate
+# are stacked as land, beach and sea layers, the land layer reaches up
+# without limit, and high layers are scaled to the taller relief. Game
+# height limits made for the engine's low terrain no longer cut biomes off
+# on hills. Per-biome rules go in geoform_biomes.conf in the world folder
+# (see README). (Off in worlds made before this existed.)
+geoform_biome_control (Biome control) bool true
+
+# With biome control: highland biome layers (Minetest Game's
+# tundra_highland, Ethereal's mountain) start at their game height times
+# this.
+geoform_biome_highland_scale (Highland biome scale) float 3 1 10
 # Bedrock that follows the plate history: flat beds with coal seams in
 # sedimentary basins, folded beds in young mountain belts, steep
 # slabs in old worn-down belts, tilted fault blocks in rifts, and ore veins

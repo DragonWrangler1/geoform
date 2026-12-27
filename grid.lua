@@ -2414,13 +2414,16 @@ function MESA.biomes()
 	local al = core.registered_aliases or {}
 	local dstone = al["mapgen_desert_stone"] or "default:desert_stone"
 	local y = G.sea + 20
+	local RB = core.ipc_get("geoform:biomes")
 	for _, d in pairs(core.registered_biomes or {}) do
 		local y0 = (d.min_pos and d.min_pos.y) or d.y_min or -31000
 		local y1 = (d.max_pos and d.max_pos.y) or d.y_max or 31000
+		local r = RB and RB[d.name]
+		if r then y0, y1 = r.y_min, r.y_max; if r.off then y0 = y1 + 1 end end
 		if y >= y0 and y <= y1 then
 			local s = d.node_stone and (al[d.node_stone] or d.node_stone)
-			local w = d.weight or 1
-			list[#list + 1] = {d.heat_point or 50, d.humidity_point or 50,
+			local w = r and r.weight or d.weight or 1
+			list[#list + 1] = {r and r.heat or d.heat_point or 50, r and r.humidity or d.humidity_point or 50,
 				1 / (w > 0 and w or 1), s == dstone}
 		end
 	end

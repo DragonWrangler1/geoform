@@ -85,6 +85,7 @@ local pre_glaciers = wconf:get("grid_x_size") ~= nil and wconf:get("glaciers") =
 local pre_mesas = wconf:get("grid_x_size") ~= nil and wconf:get("mesas") == nil
 local pre_winding = wconf:get("grid_x_size") ~= nil and wconf:get("winding_slots") == nil
 local pre_coast = wconf:get("grid_x_size") ~= nil and wconf:get("land_coast_climate") == nil
+local pre_bcontrol = wconf:get("grid_x_size") ~= nil and wconf:get("biome_control") == nil
 local function seed_time()
 	local str = tostring(core.get_mapgen_setting("seed") or "0")
 	local n = 0
@@ -147,6 +148,10 @@ local S = {
 	winding_slots = setting("winding_slots", not pre_winding, pre_winding),
 	-- coasts and the shallow sea off them take the climate of the land
 	land_coast_climate = setting("land_coast_climate", not pre_coast, pre_coast),
+	-- geoform sets the height range of every biome (game limits made for
+	-- the engine's low terrain no longer cut biomes off on hills)
+	biome_control = setting("biome_control", not pre_bcontrol, pre_bcontrol),
+	biome_highland_scale = setting("biome_highland_scale", 3),
 	-- plate cycle in seeds (0: free-running history)
 	cycle_length = setting("cycle_length", pre_cycle and 0 or 2000, pre_cycle),
 	plates = setting("plates", 40),
@@ -307,6 +312,48 @@ end
 
 core.ipc_set("geoform:modpath", modpath)
 core.ipc_set("geoform:settings", S)
+
+----------------------------------------------------------------------------
+-- Biome control (biomes.lua): rules from mods, then the world file.
+----------------------------------------------------------------------------
+
+geoform.biome_rules = {}
+-- Mods may set a biome's range or climate, or turn it off, before the
+-- game starts: geoform.biome_rule("mountain", {off = true}) or
+-- geoform.biome_rule("desert", {y_max = 400}). Fields: off, y_min, y_max,
+-- heat, humidity, weight. y values are absolute heights.
+function geoform.biome_rule(name, rule)
+	local r = geoform.biome_rules[name] or {}
+	for k, v in pairs(rule) do r[k] = v end
+	geoform.biome_rules[name] = r
+end
+
+local BIO = dofile(modpath .. "/biomes.lua")
+core.register_on_mods_loaded(function()
+	if not S.biome_control then return end
+	local rules = table.copy(geoform.biome_rules)
+	BIO.read_rules(worldpath .. "/geoform_biomes.conf", rules)
+	local res = BIO.resolve(S.sea_level, S.biome_highland_scale, rules)
+	geoform.biomes = res
+	core.ipc_set("geoform:biomes", res)
+	local lines = BIO.report(res)
+	core.safe_file_write(worldpath .. "/geoform_biomes.txt",
+		"# Biome heights as geoform uses them (written at every start).\n" ..
+		"# Override in geoform_biomes.conf: 'name = off' or 'name.y_max = 400'.\n" ..
+		table.concat(lines, "\n") .. "\n")
+	core.log("action", ("[geoform] Biome control: %d biomes, see geoform_biomes.txt"):format(#lines))
+end)
+
+core.register_chatcommand("geoform_biomes", {
+	params = "[name filter]",
+	description = "Show the heights geoform gives the biomes",
+	func = function(_, param)
+		if not geoform.biomes then return false, "Biome control is off in this world." end
+		local lines = BIO.report(geoform.biomes, param ~= "" and param or nil)
+		if #lines == 0 then return false, "No biome matches." end
+		return true, table.concat(lines, "\n")
+	end,
+})
 
 core.register_on_mods_loaded(function()
 	local maps, meta = load_grid()
