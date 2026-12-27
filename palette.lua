@@ -298,7 +298,7 @@ function P.register(sea)
 	local kelp = {}
 	for _, n in ipairs(by_sea.kelp or {}) do kelp[#kelp + 1] = n end
 	core.register_decoration({deco_type = "simple", place_on = {"default:sand"},
-		place_offset_y = -1, sidelen = 16, noise_params = noise(-0.04, 0.1, 2, 87112, 3, 0.7),
+		place_offset_y = -1, sidelen = 16, noise_params = noise(-0.04, 0.1, 200, 87112, 3, 0.7),
 		biomes = kelp, y_min = sea - 11, y_max = sea - 6, flags = "force_placement",
 		decoration = "default:sand_with_kelp", param2 = 48, param2_max = 96})
 

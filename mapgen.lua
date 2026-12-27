@@ -1257,6 +1257,11 @@ local function generate(vm, minp, maxp)
 											local o = p.octaves or 1
 											while o > 1 and sp / lac ^ (o - 1) < 1 do o = o - 1 end
 											p.octaves = o
+											-- noise finer than one sample: one sample per cell
+											if sp < 1 then
+												p.spread = {x = max(p.spread.x, 1),
+													y = max(p.spread.y, 1), z = max(p.spread.z, 1)}
+											end
 											nm = ValueNoiseMap(p, {x = dx, y = sz / sl, z = 1})
 											deco_noise[di] = nm
 											deco_nbuf[di] = {}
