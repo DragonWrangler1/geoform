@@ -334,7 +334,13 @@ core.register_on_mods_loaded(function()
 	if not S.biome_control then return end
 	local rules = {}
 	-- shipped profiles for loaded mods, then mod rules, then the world file
-	for _, f in ipairs(core.get_dir_list(modpath .. "/profiles", false) or {}) do
+	-- (the base game's first, so a mod re-registering its biomes wins)
+	local files = core.get_dir_list(modpath .. "/profiles", false) or {}
+	table.sort(files, function(a, b)
+		if (a == "default.conf") ~= (b == "default.conf") then return a == "default.conf" end
+		return a < b
+	end)
+	for _, f in ipairs(files) do
 		local mod = f:match("^(.+)%.conf$")
 		if mod and core.get_modpath(mod) then
 			BIO.read_rules(modpath .. "/profiles/" .. f, rules)

@@ -492,7 +492,21 @@ third of every hot desert, and its lava craters spill down slopes);
 `caves` keeps to low ground; the mushroom forest keeps to the wettest
 places instead of lining every cool wet coast; and the cold grassland
 keeps a thin birch belt and turns to taiga above y 180.
-Profiles come first, then mod rules, then the world file, which wins.
+The climate points in the Minetest Game (`default.conf`) and Ethereal
+profiles are fitted to real-world climate zones (Whittaker). Heat is read
+as temperature (90 = 27 C at the equator, 10 = -20 C at the poles) and
+humidity as rainfall (50 = average, +22 per doubling), which sorts every
+spot into ice, tundra, taiga, cold or temperate desert, steppe,
+shrubland, temperate forest or rainforest, hot desert, savanna, tropical
+dry forest or rainforest. On a test planet with all of these, each biome's
+point is the centre of its share of the zone it stands for. Ethereal's
+fantasy biomes share the zone they look like at a lower weight (a smaller
+share). On that planet 86% (Minetest Game) and 88% (Ethereal) of the land
+gets a biome of the right zone, against 69% and 64% with the games'
+own points.
+
+Profiles come first (the base game's before a mod that re-registers its
+biomes), then mod rules, then the world file, which wins.
 Rules only change where a biome goes; its nodes, decorations and ores stay
 the game's.
 
