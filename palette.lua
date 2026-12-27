@@ -427,7 +427,7 @@ function P.register(sea)
 	end
 end
 
--- Grass coloured by climate: dirt with grass, both dry grass dirts and
+-- Grass coloured by climate (and dry dirt recoloured, below): dirt with grass, both dry grass dirts and
 -- the grass and dry grass plants share greyscale textures and one palette
 -- (textures/geoform_grass_palette.png, moisture and heat steps). The
 -- mapgen sets each grass node's param2 from the heat and humidity where
@@ -521,6 +521,37 @@ function P.tint()
 	local names = {}
 	for n in pairs(TINTED) do names[#names + 1] = n end
 	core.ipc_set("geoform:grass_tint", names)
+
+	-- Dry dirt: a muted loam brown (geoform_dry_dirt.png) in place of
+	-- the orange tan, on every node that uses it (dry dirt, the dry grass
+	-- dirt, Minetest Game's dry soil).
+	local function redirt(t)
+		if type(t) == "string" then
+			return (t:gsub("default_dry_dirt%.png", "geoform_dry_dirt.png"))
+		elseif type(t) == "table" and type(t.name) == "string" then
+			t = table.copy(t)
+			t.name = t.name:gsub("default_dry_dirt%.png", "geoform_dry_dirt.png")
+		end
+		return t
+	end
+	local function uses(list)
+		for _, t in ipairs(list or {}) do
+			local n = type(t) == "table" and t.name or t
+			if type(n) == "string" and n:find("default_dry_dirt.png", 1, true) then return true end
+		end
+	end
+	for name, def in pairs(core.registered_nodes) do
+		if uses(def.tiles) or uses(def.overlay_tiles) then
+			local o = {}
+			for _, k in ipairs({"tiles", "overlay_tiles"}) do
+				if def[k] then
+					o[k] = {}
+					for i, t in ipairs(def[k]) do o[k][i] = redirt(t) end
+				end
+			end
+			core.override_item(name, o)
+		end
+	end
 end
 
 -- Replace Minetest Game's biomes and the decorations tied to them.

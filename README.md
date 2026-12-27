@@ -562,7 +562,8 @@ heat, where moisture is humidity less a share of the heat above 55, as
 hot country needs more rain to stay green). The mapgen sets each grass
 node's param2 from the heat and humidity where it stands, so grass goes
 from lush green through gold to pale straw with the climate, and green
-and dry grass blend where their biomes meet. The rainforest and coniferous
+and dry grass blend where their biomes meet. Dry dirt (and everything drawn with
+it, such as dry soil) is recoloured from orange tan to a muted loam brown. The rainforest and coniferous
 forest floors have bare grassy patches among the litter. Grass is greener for a few
 nodes along lakes and rivers (only its colour changes, not the biome).
 Grass that spreads or is
