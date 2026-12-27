@@ -1,4 +1,4 @@
--- Geoform's own biome set for Minetest Game (setting geoform_biome_palette).
+-- Geoform's own biome set for Minetest Game (mod geoform_palette).
 --
 -- One or two land biomes for each real-world climate zone (Whittaker),
 -- each with its shore and sea floor, built from Minetest Game's nodes,
@@ -211,7 +211,7 @@ function P.register(sea)
 	-- trees.lua): each form's density is shared by its variants, and the
 	-- tallest go first so they get the room. The files have two rows below
 	-- the ground.
-	local spath = core.get_modpath("geoform") .. "/schematics/"
+	local spath = core.get_modpath("geoform_palette") .. "/schematics/"
 	local GS = {}
 	for _, f in ipairs(core.get_dir_list(spath, false) or {}) do
 		local species, form, n = f:match("^(%a+)_(%a+)_(%d+)%.mts$")

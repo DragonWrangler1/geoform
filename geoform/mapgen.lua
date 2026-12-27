@@ -248,7 +248,7 @@ end
 
 local deco_ready = false
 -- grass colour (palette index) per column, and the grass nodes coloured
--- that way (biome palette, palette.lua)
+-- that way (geoform_palette)
 local TINT, TID = {}, {}
 -- heat per column (biome palette), and the treeline settings
 local HEATC, TREELINE = {}, {}

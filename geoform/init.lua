@@ -119,8 +119,6 @@ local S = {
 	-- (geoform sets the height range of every biome, so game limits made
 	-- for the engine's low terrain no longer cut biomes off on hills)
 	biome_highland_scale = setting("biome_highland_scale", 3),
-	-- Minetest Game only: geoform's own biome set replaces the game's
-	biome_palette = setting("biome_palette", false),
 	-- plate cycle in seeds (0: free-running history)
 	cycle_length = setting("cycle_length", 2000),
 	plates = setting("plates", 40),
@@ -284,20 +282,14 @@ function geoform.biome_rule(name, rule)
 	geoform.biome_rules[name] = r
 end
 
--- Geoform's own biome set for Minetest Game (before biome control reads
--- the biomes).
+-- Biome sets (geoform_palette): functions that replace the game's biomes,
+-- run once all mods are loaded, before biome control reads the biomes.
+local biome_sets = {}
+function geoform.register_biome_set(fn)
+	biome_sets[#biome_sets + 1] = fn
+end
 core.register_on_mods_loaded(function()
-	if not S.biome_palette then return end
-	local PAL = dofile(modpath .. "/palette.lua")
-	local ok, why = PAL.applies()
-	if not ok then
-		core.log("warning", "[geoform] Biome palette not used: " .. why)
-		return
-	end
-	PAL.apply(S.sea_level)
-	-- feature mods (geoform_autumn) that need the palette check this
-	geoform.palette_applied = true
-	core.log("action", "[geoform] Biome palette: Minetest Game's biomes replaced")
+	for _, fn in ipairs(biome_sets) do fn() end
 end)
 
 local BIO = dofile(modpath .. "/biomes.lua")

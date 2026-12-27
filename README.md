@@ -60,8 +60,9 @@ per world like any mod:
 
 | Mod | Feature | Needs |
 |---|---|---|
-| `geoform_autumn` | autumn colours on broadleaf trees in cool country | the biome palette |
-| `geoform_snow` | snow by climate: patchy when cool, complete when cold | the biome palette |
+| `geoform_palette` | Geoform's own biomes, trees and climate-coloured grass (Minetest Game) | |
+| `geoform_autumn` | autumn colours on broadleaf trees in cool country | `geoform_palette` |
+| `geoform_snow` | snow by climate: patchy when cool, complete when cold | `geoform_palette` |
 | `geoform_glaciers` | glacial valleys, fjords and moraines (grid feature) | |
 | `geoform_waterfalls` | spray and a roar at the foot of waterfalls | |
 | `geoform_clouds` | a cloud base that suits the world's relief | |
@@ -81,7 +82,7 @@ Writing a feature mod: depend on `geoform` and register a mapgen script
 finds the hooks in `geoform.mapgen`:
 - `geoform.mapgen.rnd(a, b, k)`: a hash, 0..1, the same in every chunk.
 - `geoform.mapgen.register_tree_hook(fn)`: `fn(key, heat, x, z)` is asked
-  for each tree a decoration places (with the biome palette) and may
+  for each tree a decoration places (with `geoform_palette`) and may
   return a schematic handle to place instead.
 - `geoform.mapgen.register_surface_pass(fn)`: `fn(ctx)` runs for each
   chunk reaching the surface, after the decorations and before the grass
@@ -92,9 +93,11 @@ adds a grid feature (stages and what `fn` gets are described in
 `geoform/init.lua`), and `geoform.schematic_table(def)` and
 `geoform.schematic_variants(t, replacements, key)` register copies of a
 decoration's schematic in the same fixed variants Geoform uses.
-In the main environment, `geoform.palette_applied` is true once the biome
-palette has replaced the game's biomes (in Geoform's `on_mods_loaded`,
-which runs before a feature mod's).
+In the main environment, `geoform.register_biome_set(fn)` runs `fn` once
+all mods are loaded, before Geoform's biome control reads the biomes (how
+`geoform_palette` replaces them), and `geoform.palette_applied` is true
+once the palette has replaced the game's biomes (a mod that depends on
+`geoform_palette` can check it in its own `on_mods_loaded`).
 
 ## How a world is made
 
@@ -557,7 +560,7 @@ slope.
 
 ### Biome palette (Minetest Game)
 
-With `geoform_biome_palette` on, a Minetest Game world uses geoform's own
+With the `geoform_palette` mod enabled, a Minetest Game world uses geoform's own
 biome set instead of the game's: one or two land biomes for each
 real-world climate zone, all built from Minetest Game's nodes, trees and
 plants.
@@ -587,7 +590,7 @@ world's `geoform_biomes.conf` can move them like any other.
 The palette also colours Minetest Game's grass by climate, in the way of
 the luscious mod. Dirt with grass, both dry grass dirts and the grass and
 dry grass plants share greyscale textures and one 256-colour palette
-(`textures/geoform_grass_palette.png`: 32 steps of moisture by 8 of
+(`geoform_palette/textures/geoform_grass_palette.png`: 32 steps of moisture by 8 of
 heat, where moisture is humidity less a share of the heat above 55, as
 hot country needs more rain to stay green). The mapgen sets each grass
 node's param2 from the heat and humidity where it stands, so grass goes
@@ -614,7 +617,7 @@ colour only.
 Grass that spreads or is
 placed later takes the colour of the grass next to it.
 
-The palette has its own trees, 86 schematic files in `schematics/`
+The palette has its own trees, 86 schematic files in `geoform_palette/schematics/`
 (`<species>_<form>_<n>.mts`, made by `trees.lua`; its `export()` writes
 them again after a change, and a new file following the naming is used
 automatically):
@@ -642,7 +645,7 @@ The palette replaces the game's biomes and the decorations tied to them.
 Decorations of other mods stay, and flowers, mushrooms, water lilies,
 butterflies, fireflies and wild cotton come back in the palette's biomes
 when their mods are loaded. It is not used when a mod adds biomes of its
-own (Ethereal), and it only changes chunks generated after it is turned on.
+own (Ethereal), and it only changes chunks generated after it is enabled.
 
 ## Waterfall mist and sound
 
