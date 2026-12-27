@@ -106,7 +106,6 @@ local pre_planet = wconf:get("grid_x_size") ~= nil and wconf:get("planet_from_se
 local pre_geology = wconf:get("grid_x_size") ~= nil and wconf:get("geology") == nil
 local pre_wetlands = wconf:get("grid_x_size") ~= nil and wconf:get("wetlands") == nil
 local pre_atolls = wconf:get("grid_x_size") ~= nil and wconf:get("atolls") == nil
-local pre_glaciers = wconf:get("grid_x_size") ~= nil and wconf:get("glaciers") == nil
 -- Worlds made before the province ores keep the game's full scattered ores.
 local pre_province_ores = wconf:get("grid_x_size") ~= nil and wconf:get("scattered_ore_share") == nil
 local pre_mesas = wconf:get("grid_x_size") ~= nil and wconf:get("mesas") == nil
@@ -171,8 +170,6 @@ local S = {
 	-- sunken volcanoes in warm seas become atolls
 	atolls = setting("atolls", not pre_atolls, pre_atolls),
 	atoll_heat = setting("atoll_heat", 62),
-	-- valley glaciers carve U-shaped troughs and fjords, leave moraines
-	glaciers = setting("glaciers", not pre_glaciers, pre_glaciers),
 	-- flat-topped mesas and buttes with banded cliffs in hot deserts
 	mesas = setting("mesas", not pre_mesas, pre_mesas),
 	-- slot canyons that wind, pinch and widen, with undercut walls
@@ -426,10 +423,55 @@ core.register_chatcommand("geoform_biomes", {
 	end,
 })
 
+-- Grid features: feature mods that reshape the world grid register a step
+-- here at load time. Pregeneration runs each step of a stage in order
+-- (unless the world's geoform.conf sets <name> = false) and records the
+-- names in the grid's meta.json (features, comma-separated); a grid is built once, so enabling or
+-- disabling such a mod later changes nothing in that world.
+-- Stages:
+--   landscape  after the canyons, before deltas and wetlands. ctx: model
+--              (the eroded grid), geo, heat (sea-level biome heat per cell,
+--              may be nil), settings (geoform.settings), chill (altitude
+--              chill per node of height), conf (global settings), log.
+--              fn returns true if it changed the ground (the rivers are
+--              then re-routed where it did).
+local PREGEN_STEPS = {}
+function geoform.register_pregen_step(name, stage, fn)
+	PREGEN_STEPS[#PREGEN_STEPS + 1] = {name = name, stage = stage, fn = fn}
+end
+
+-- Runs a stage's steps (from pregenerate.lua); adds their names to ran.
+function geoform.run_pregen_steps(stage, ctx, ran)
+	for _, s in ipairs(PREGEN_STEPS) do
+		if s.stage == stage and wconf:get_bool(s.name, true) then
+			if s.fn(ctx) then ctx.model:reflow() end
+			ran[#ran + 1] = s.name
+		end
+	end
+end
+
 core.register_on_mods_loaded(function()
 	local maps, meta = load_grid()
 	if maps then
 		core.log("action", "[geoform] Loaded world grid")
+		-- grid features enabled now but not in this grid, or the reverse
+		if type(meta.features) == "string" then
+			local built, now = {}, {}
+			for n in meta.features:gmatch("[^,]+") do built[n] = true end
+			for _, s in ipairs(PREGEN_STEPS) do
+				now[s.name] = true
+				if not built[s.name] then
+					core.log("warning", ("[geoform] This world's grid was built without %s; "
+						.. "it applies only to new worlds"):format(s.name))
+				end
+			end
+			for n in pairs(built) do
+				if not now[n] then
+					core.log("warning", ("[geoform] This world's grid was built with %s, "
+						.. "which is no longer enabled; the grid keeps it"):format(n))
+				end
+			end
+		end
 	else
 		core.log("action", "[geoform] Generating world grid, this may take a while...")
 		local pregenerate = dofile(modpath .. "/pregenerate.lua")

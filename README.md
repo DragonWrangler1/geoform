@@ -62,9 +62,15 @@ per world like any mod:
 |---|---|---|
 | `geoform_autumn` | autumn colours on broadleaf trees in cool country | the biome palette |
 | `geoform_snow` | snow by climate: patchy when cool, complete when cold | the biome palette |
+| `geoform_glaciers` | glacial valleys, fjords and moraines (grid feature) | |
 
 Feature mods that only decorate the map can be enabled or disabled at any
-time; chunks generated before keep how they were made.
+time; chunks generated before keep how they were made. Grid features
+shape the world grid, which is built once when a world is first started:
+they take effect in new worlds only. The grid records which ones built
+it, and Geoform logs a warning when the enabled ones no longer match. A
+grid feature can also be left out of one world with `<name> = false` in
+its `geoform.conf` (for example `glaciers = false`).
 
 Writing a feature mod: depend on `geoform` and register a mapgen script
 (`core.register_mapgen_script`). It is loaded after Geoform's own, and
@@ -77,7 +83,9 @@ finds the hooks in `geoform.mapgen`:
   chunk reaching the surface, after the decorations and before the grass
   is coloured, with the chunk's node data, bounds and per-column ground
   height, water level and heat (see the comment in `geoform/mapgen.lua`).
-In the main environment, `geoform.schematic_table(def)` and
+In the main environment, `geoform.register_pregen_step(name, stage, fn)`
+adds a grid feature (stages and what `fn` gets are described in
+`geoform/init.lua`), and `geoform.schematic_table(def)` and
 `geoform.schematic_variants(t, replacements, key)` register copies of a
 decoration's schematic in the same fixed variants Geoform uses.
 In the main environment, `geoform.palette_applied` is true once the biome
@@ -372,7 +380,7 @@ Bedrock and ores (`geology`; off in worlds made before it existed):
 - Only rocks and ores the game has are used, so it works with Minetest
   Game, Mineclonia and others. It costs no measurable mapgen time.
 
-Glacial valleys (`glaciers`; off in worlds made before it existed):
+Glacial valleys (the `geoform_glaciers` mod, a grid feature):
 - After the geological evolution, valley glaciers of the last ice age are
   traced: ice builds up above the snowline (20 nodes below today's, as the
   biomes have it), flows down the river network and melts below it.

@@ -451,17 +451,11 @@ local function pregenerate()
 	-- chosen among all large upland rivers, so any change to the rivers
 	-- anywhere would move them all). The rivers are then re-routed only
 	-- where the ground changed (model:reflow), drawing no random numbers.
-	-- Valley glaciers of the last ice age: U-shaped troughs, fjords and
-	-- terminal moraines (flag 64 in geo).
-	if S.glaciers and heat0 then
-		-- (the snowline as the mapgen's biomes have it)
-		local gchill = S.alpine_snow and (tonumber(CONF.get("alpine_chill")) or 0.24) / S.vscale
-			or chill
-		local nt, nm = post.glacial_valleys(model, tec.geo, heat0, S.sea_level, gchill, S.vscale, 64,
-			{drop = 20})
-		log(("glaciers: %d trough cells, %d moraines"):format(nt, nm))
-		model:reflow()
-	end
+	-- Grid features from feature mods (geoform_glaciers: valley glaciers,
+	-- fjords and terminal moraines, flag 64 in geo).
+	local features = {}
+	geoform.run_pregen_steps("landscape", {model = model, geo = tec.geo, heat = heat0,
+		settings = S, chill = chill, conf = CONF, log = log}, features)
 	-- Some large rivers have built deltas out into a shallow sea (the open
 	-- ocean only, not lakes or basins below sea level).
 	local delta_mark = {}
@@ -621,6 +615,8 @@ local function pregenerate()
 		plates = tec.plates,
 		wind_from = cp and cp.wind_from or nil,
 		plate_age = S.timeline and S.age or nil,
+		-- (a string: an empty JSON list would be written as null)
+		features = table.concat(features, ","),
 		planet = S.timeline and S.planet or nil,
 	}
 	log(("Pregeneration finished in %.1f s"):format((core.get_us_time() - t0) / 1e6))
