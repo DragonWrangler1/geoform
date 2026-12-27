@@ -237,6 +237,16 @@ local function compile_decorations()
 	deco_ready = true
 	if not DECORATE then return end
 	local handles = core.ipc_get("geoform:schematics") or {}
+	-- biome control: decoration height limits follow the biomes'
+	local RB, RBI, BIOC = core.ipc_get("geoform:biomes"), nil, nil
+	if RB then
+		BIOC = dofile(modpath .. "/biomes.lua")
+		RBI = {}
+		for name, r in pairs(RB) do
+			local id = core.get_biome_id(name)
+			if id then RBI[id] = r end
+		end
+	end
 
 	local entries = {}
 	for key, d in pairs(core.registered_decorations) do
@@ -323,6 +333,14 @@ local function compile_decorations()
 			DECOS[idx] = c
 			-- biome restriction
 			local blist = to_list(d.biomes)
+			if RBI then
+				local ents = {}
+				for _, b in ipairs(blist) do
+					local r = RBI[type(b) == "number" and b or core.get_biome_id(b) or -1]
+					if r then ents[#ents + 1] = r end
+				end
+				c.ymin, c.ymax = BIOC.deco_range(c.ymin, c.ymax, ents, SEA, MSET.biome_highland_scale or 3)
+			end
 			if #blist == 0 then
 				c.all_biomes = true
 			else

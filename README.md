@@ -468,6 +468,13 @@ end
 The world file wins over mod rules. Rules only change where a biome goes;
 its nodes, decorations and ores stay the game's.
 
+Decoration height limits follow the biomes too. A cap at or above the top
+of one of the decoration's biomes (Ethereal stops most of its trees and
+plants at y 100) goes up with the biome; a floor at or below the bottom of
+one goes down with it. Other limits more than 10 nodes above the sea are
+scaled by `biome_highland_scale`. Limits near sea level (reeds, kelp,
+coral) and far from it (floatlands) are kept.
+
 Decorations that hold a liquid (Ethereal's lava pits and craters, made for
 flat lowland) are only placed on flat ground, and a sunken one only where
 the ground closes it in on all four sides, so they cannot spill down a

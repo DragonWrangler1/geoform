@@ -166,6 +166,34 @@ function B.read_rules(path, rules)
 	return rules
 end
 
+-- A decoration's height limits, given the biomes it is listed for
+-- (resolved entries; empty for all biomes). Limits made for the game's
+-- biome ranges follow the new ones: a cap at or above the top of one of
+-- its biomes (Ethereal's trees stop at y 100, its desert at 23) goes up
+-- with the biome, a floor at or below the bottom of one goes down with
+-- it. Other limits well clear of the sea are scaled like highland layers;
+-- limits near sea level (reeds, kelp) or far from it (floatlands) are
+-- kept.
+function B.deco_range(y0, y1, ents, sea, hs)
+	local function scale(y) return math.floor(sea + (y - sea) * hs + 0.5) end
+	local gtop, gbot, rtop, rbot
+	for _, e in ipairs(ents) do
+		if not e.off and e.role ~= "under" and e.role ~= "other" then
+			gtop = math.min(gtop or 1e9, e.y1)
+			gbot = math.max(gbot or -1e9, e.y0)
+			rtop = math.max(rtop or -1e9, e.y_max)
+			rbot = math.min(rbot or 1e9, e.y_min)
+		end
+	end
+	if y1 > sea + LOW and y1 < sea + FAR then
+		if gtop and y1 >= gtop then y1 = math.max(y1, rtop) else y1 = scale(y1) end
+	end
+	if y0 > sea + LOW and y0 < sea + FAR then
+		if gbot and y0 <= gbot then y0 = math.min(y0, rbot) else y0 = scale(y0) end
+	end
+	return y0, y1
+end
+
 -- One line per biome, sorted by family and height.
 function B.report(res, filter)
 	local list = {}
