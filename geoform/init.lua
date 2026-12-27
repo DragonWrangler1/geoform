@@ -1,4 +1,5 @@
--- geoform: plate tectonics + river erosion map generator.
+-- geoform: river erosion map generator (the terrain source, plate
+-- tectonics, is geoform_plates).
 -- By DragonWrangler1. Based on mapgen_rivers by Gaël de Sailly (LGPLv3);
 -- see README.md.
 
@@ -93,8 +94,6 @@ local S = {
 	vscale = setting("vertical_scale", 1.0),
 	relief_scale = setting("relief_scale", 0.5),
 	canyons = setting("canyons", 1.0),
-	plains = setting("plains", 0.0),
-	relict_hills = setting("relict_hills", 0.0),
 	-- seas trapped between colliding continents become closed basins;
 	-- lakes in dry country shrink to salt lakes or dry out
 	basins = setting("basins", true),
@@ -116,12 +115,7 @@ local S = {
 	biome_highland_scale = setting("biome_highland_scale", 3),
 	-- plate cycle in seeds (0: free-running history)
 	cycle_length = setting("cycle_length", 2000),
-	plates = setting("plates", 40),
-	continental_fraction = setting("continental_fraction", 0.45),
 	plate_age = setting("plate_age", -1), -- plate time; -1: from the world seed
-	continent_layout = setting("continent_layout", "history"),
-	continents = setting("continents", 0),
-	islands = setting("islands", 1.0),
 	lake_max_area = setting("lake_max_area", 3.0),
 	estuaries = setting("estuaries", true),
 	coastal_river_min = setting("coastal_river_min", 40000),
@@ -132,7 +126,6 @@ local S = {
 	ocean_compress = setting("ocean_compress", true),
 	max_height = setting("max_height", 0),
 	max_depth = setting("max_depth", 200),
-	hotspots = setting("hotspots", 12),
 	erosion_K = setting("river_erosion_coef", 0.5),
 	erosion_m = setting("river_erosion_power", 0.4),
 	diffusion = setting("diffusive_erosion", 0.5),
@@ -384,6 +377,28 @@ function geoform.run_pregen_steps(stage, ctx, ran)
 			ran[#ran + 1] = s.name
 		end
 	end
+end
+
+-- The terrain source (geoform_plates): one provider, needed to create a
+-- world. source.generate(ctx) is called at pregeneration with ctx = {seed,
+-- X, Y, cell, vscale, relief_scale, age (plate time), cycle (plate cycle,
+-- in thousands of seeds; 0 = none), settings, conf, log}; it may use
+-- math.random (seeded by the core) and returns per grid cell (index
+-- y * X + x + 1):
+--   base, static, active, old, intra, relict, young  heights: isostatic
+--       crust, relief from the start, relief raised over the erosion
+--       (active boundaries, plate interiors), ancient ranges (raised early,
+--       then left), worn hill country, and young volcanoes added after it
+--   plain, relict_m  0..1: plains and old hill country (extra smoothing)
+--   cont  0..1: continental crust
+--   geo   flags (see grid.lua, G.GEO_*), plate (plate index per cell)
+-- and volcanoes (list of {x, y, ...} in cells, see grid.lua), plates (the
+-- plate list, saved in meta.json), optionally rework (roughness that moves
+-- with the continents: {FI, FIP, w, seed_new, seed_old}). source.name names
+-- it in the log.
+function geoform.register_terrain_source(source)
+	if geoform.terrain_source then error("[geoform] a terrain source is already registered") end
+	geoform.terrain_source = source
 end
 
 -- The climate model (geoform_climate): one provider, model.start(ctx) is

@@ -1,5 +1,6 @@
 -- geoform/pregenerate.lua
--- Builds the world grid: plate tectonics sets up crust and uplift, then the
+-- Builds the world grid: the terrain source (geoform_plates: plate
+-- tectonics) sets up crust and uplift, then the
 -- landscape evolves over geological time under uplift, river incision
 -- (stream power law), hillslope diffusion and isostasy (from mapgen_rivers'
 -- terrainlib). Results are written to the world folder.
@@ -9,7 +10,6 @@ local CONF = dofile(modpath .. "/conf.lua")
 TERRAINLIB_PATH = modpath .. "/terrainlib_lua/"
 local EvolutionModel = dofile(modpath .. "/terrainlib_lua/erosion.lua")
 local twist = dofile(modpath .. "/terrainlib_lua/twist.lua")
-local tectonics = dofile(modpath .. "/tectonics.lua")
 local post = dofile(modpath .. "/postprocess.lua")
 
 local S = geoform.settings
@@ -80,18 +80,22 @@ local function pregenerate()
 	log(("Pregenerating %dx%d grid (%d nodes per cell, %.1f km wide)"):format(
 		X, Y, S.blocksize, X * S.blocksize / 1000))
 
-	local tec = tectonics.generate({
+	-- The terrain source (geoform_plates): crust, uplift and landforms.
+	local source = geoform.terrain_source
+	if not source then
+		error("[geoform] No terrain source: enable geoform_plates (or another terrain source mod) "
+			.. "to create a new world")
+	end
+	local tec = source.generate({
 		seed = seed32, X = X, Y = Y, cell = S.blocksize, vscale = S.vscale,
-		nplates = S.plates, relief_scale = S.relief_scale, continental = S.continental_fraction,
-		hotspots = S.hotspots, plains = S.plains, relict_hills = S.relict_hills,
-		layout = S.continent_layout, continents = S.continents, islands = S.islands,
-		age = S.age,
+		relief_scale = S.relief_scale, age = S.age,
 		cycle = (S.cycle_length or 0) / 1000,
-		log = function(m) log("tectonics: " .. m) end,
+		settings = S, conf = CONF,
+		log = function(m) log(source.name .. ": " .. m) end,
 	})
 	local base, static, active, old = tec.base, tec.static, tec.active, tec.old
 	local intra, relict, plain, relict_m = tec.intra, tec.relict, tec.plain, tec.relict_m
-	log(("tectonics done in %.1f s"):format((core.get_us_time() - t0) / 1e6))
+	log(("%s done in %.1f s"):format(source.name, (core.get_us_time() - t0) / 1e6))
 
 	-- Small-scale roughness that the rivers organise into drainage networks.
 	local function rough_map(sd)

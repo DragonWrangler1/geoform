@@ -40,6 +40,10 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 MOD_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# The mods of the pack that shape the grid (a new world gets all of them).
+GRID_MODS = ("geoform", "geoform_plates", "geoform_climate", "geoform_glaciers",
+             "geoform_wetlands", "geoform_atolls", "geoform_crags")
+
 MAPS = {  # name: (numpy dtype, as packed by pregenerate.lua)
     "dem": ">i2", "lakes": ">i2", "rivers": ">u4", "geo": "u1", "plate": "u1",
 }
@@ -134,12 +138,15 @@ def new_world(path, args):
         with open(mt, "w") as f:
             f.write(f"gameid = {args.game}\nbackend = sqlite3\n"
                     "player_backend = sqlite3\nauth_backend = sqlite3\n"
-                    "load_mod_geoform = true\n")
+                    + "".join(f"load_mod_{m} = true\n" for m in GRID_MODS))
     wm = os.path.join(path, "worldmods")
-    if not args.no_link and not os.path.exists(os.path.join(wm, "geoform")):
-        # Only needed if the mod is not installed where Luanti finds it.
+    if not args.no_link:
+        # Only needed if the mods are not installed where Luanti finds them.
         os.makedirs(wm, exist_ok=True)
-        os.symlink(MOD_DIR, os.path.join(wm, "geoform"))
+        for m in GRID_MODS:
+            src = os.path.join(MOD_DIR, m)
+            if os.path.isdir(src) and not os.path.exists(os.path.join(wm, m)):
+                os.symlink(src, os.path.join(wm, m))
 
 
 # ---------------------------------------------------------------------------

@@ -1,0 +1,29 @@
+geoform_plates (Number of plates) int 40 2 128
+# Share of plates that carry continental crust.
+geoform_continental_fraction (Continental fraction) float 0.45 0.0 1.0
+
+# Layout of the land. "history": the supercontinent cycle, following
+# the plate time (the default). "continents":
+# a few large continents placed apart, with islands offshore. "scattered":
+# land spread over the map (the layout of the oldest worlds).
+geoform_continent_layout (Continent layout) enum history history,continents,scattered
+
+# Number of large continents (pieces the supercontinent breaks into). 0
+# picks it from the planet (or the seed, without the timeline).
+geoform_continents (Continents) int 0 0 6
+
+# Number of continental islands around the continents, as a multiple
+# of the default (about 9). Volcanic islands form on top of these.
+geoform_islands (Islands) float 1.0 0.0 4.0
+
+# Mantle plumes that leave chains of volcanic islands.
+geoform_hotspots (Hotspots) int 12 0 64
+
+# More (positive) or fewer (negative) flat plains in stable continental
+# interiors.
+geoform_plains (Plains amount) float 0.0 -0.5 0.5
+# More or fewer regions of low rounded hills, worn down from ancient
+# mountain ranges.
+geoform_relict_hills (Old hill country amount) float 0.0 -0.5 0.5
+
+# (All of these take effect for new worlds.)

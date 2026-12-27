@@ -1,4 +1,4 @@
--- geoform/history.lua
+-- geoform_plates/history.lua
 -- Plate history for the "history" layout: a simulation of continents
 -- drifting, colliding and rifting, run from the start of time up to the
 -- plate time of the world (its seed / 1000).

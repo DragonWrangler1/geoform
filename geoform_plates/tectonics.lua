@@ -1,4 +1,4 @@
--- geoform/tectonics.lua
+-- geoform_plates/tectonics.lua
 --
 -- Plate tectonics model for the pregeneration grid.
 --
@@ -31,7 +31,7 @@ local abs, floor, max, min, sqrt, exp, cos, sin, pi =
 
 local M = {}
 local bor = bit.bor
-local history = dofile(geoform.modpath .. "/history.lua")
+local history = dofile(core.get_modpath("geoform_plates") .. "/history.lua")
 
 -- Geology flags (bit values in the 'geo' map)
 M.GEO_VOLCANIC = 1   -- basaltic / volcanic province

@@ -18,10 +18,8 @@ geoform_vertical_scale (Vertical scale) float 1.0 0.25 4.0
 # Height of mountains and volcanoes (1.0 = full tectonic relief).
 geoform_relief_scale (Mountain scale) float 0.5 0.1 2.0
 
-[Plate tectonics]
-geoform_plates (Number of plates) int 40 2 128
-# Share of plates that carry continental crust.
-geoform_continental_fraction (Continental fraction) float 0.45 0.0 1.0
+[Plate time]
+# (The plate time also picks the planet, which seeds the whole world.)
 
 # Plate time, in thousands of seeds: 0 = one supercontinent; after that
 # the continents drift, collide and rift again, simulated step by step.
@@ -34,20 +32,6 @@ geoform_plate_age (Plate time) float -1 -1 2000
 # they gather into a new supercontinent by the end of the cycle.
 # 0 = no cycle: the history runs free.
 geoform_cycle_length (Plate cycle, seeds) int 2000 0 100000
-
-# Layout of the land. "history": the supercontinent cycle, following
-# the plate time (the default). "continents":
-# a few large continents placed apart, with islands offshore. "scattered":
-# land spread over the map (the layout of the oldest worlds).
-geoform_continent_layout (Continent layout) enum history history,continents,scattered
-
-# Number of large continents (pieces the supercontinent breaks into). 0
-# picks it from the planet (or the seed, without the timeline).
-geoform_continents (Continents) int 0 0 6
-
-# Number of continental islands around the continents, as a multiple
-# of the default (about 9). Volcanic islands form on top of these.
-geoform_islands (Islands) float 1.0 0.0 4.0
 
 # Largest lake surface in km2 (one grid cell is 30x30 nodes). Bigger lakes
 # are partly drained by cutting their outlet down, or partly filled with
@@ -95,16 +79,7 @@ geoform_max_height (Highest ground) int 0 0 30000
 # smoothly towards it. 0 = no limit.
 geoform_max_depth (Deepest sea floor) int 200 0 30000
 
-# Mantle plumes that leave chains of volcanic islands.
-geoform_hotspots (Hotspots) int 12 0 64
-
 [Landforms]
-# More (positive) or fewer (negative) flat plains in stable continental
-# interiors.
-geoform_plains (Plains amount) float 0.0 -0.5 0.5
-# More or fewer regions of low rounded hills, worn down from ancient
-# mountain ranges.
-geoform_relict_hills (Old hill country amount) float 0.0 -0.5 0.5
 # In dry climates small streams are dry washes. Some of them, where they
 # cross uplands, are cut into narrow, deep slot canyons.
 geoform_slot_canyons (Slot canyons) bool true

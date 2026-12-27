@@ -54,12 +54,16 @@ about 40 s and a few GB of memory for the full ±30,000-node world. It
 works with Minetest Game and other games that register biomes; no other
 mods are required.
 
-Geoform is a modpack. The `geoform` mod is the map generator itself; the
-other mods in the pack are optional features, each enabled or disabled
-per world like any mod:
+Geoform is a modpack. The `geoform` mod is the map generator itself: it
+erodes a starting landscape into the world grid and builds the map from
+it. `geoform_plates` provides that starting landscape (plate tectonics)
+and is needed to create a new world; existing worlds keep their grid
+without it. The other mods in the pack are optional features, each
+enabled or disabled per world like any mod:
 
 | Mod | Feature | Needs |
 |---|---|---|
+| `geoform_plates` | plate tectonics: the terrain source for new worlds (grid) | |
 | `geoform_climate` | climate from geography: winds, rain shadows, heat; drives river sizes and biomes (grid feature) | |
 | `geoform_palette` | Geoform's own biomes, trees and climate-coloured grass (Minetest Game) | |
 | `geoform_autumn` | autumn colours on broadleaf trees in cool country | `geoform_palette` |
