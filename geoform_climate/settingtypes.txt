@@ -1,0 +1,16 @@
+# Compass direction the prevailing wind comes from (0 = north, 90 = east,
+# 180 = south, 270 = west). -1 = random per world. Not used with westerlies.
+geoform_wind_direction (Wind direction) int -1 -1 359
+# Average biome heat at sea level (Minetest Game biomes use 0-100).
+geoform_heat_mean (Mean heat) float 50 0 100
+# Heat difference between the warmest and coldest latitudes (equator to
+# poles).
+geoform_heat_gradient (Equator-to-pole heat difference) float 80 0 120
+# The wind always blows from the west, towards the east (wind_direction is
+# not used). North
+# of the equator (Z > 0) moisture also comes from the south-west, south of
+# it from the north-west, so coasts facing those ways get rain too.
+# Towards the poles moisture also comes from the polar seas (from the north
+# in the north, from the south in the south), more the closer to the pole.
+geoform_westerlies (Westerly winds) bool true
+# (All of these take effect for new worlds.)

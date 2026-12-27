@@ -10,7 +10,6 @@ TERRAINLIB_PATH = modpath .. "/terrainlib_lua/"
 local EvolutionModel = dofile(modpath .. "/terrainlib_lua/erosion.lua")
 local twist = dofile(modpath .. "/terrainlib_lua/twist.lua")
 local tectonics = dofile(modpath .. "/tectonics.lua")
-local climate = dofile(modpath .. "/climate.lua")
 local post = dofile(modpath .. "/postprocess.lua")
 
 local S = geoform.settings
@@ -156,28 +155,13 @@ local function pregenerate()
 	model.dem = dem
 	model:define_isostasy(ref)
 
-	-- Climate: rainfall weights river flow (and so erosion) at every step.
-	local cp
-	if S.climate then
-		local wind = S.wind_direction
-		if wind < 0 then wind = math.random() * 360 end
-		-- (westerlies: always from the west; the random draw above is
-		-- still made, so the random numbers used later stay the same)
-		if S.westerlies then wind = 270 end
-		cp = {
-			wind_from = wind, cell = S.blocksize, seed = seed32,
-			inland_loss = 0.12, sea_recovery = 0.7, orographic = 0.004 / S.vscale,
-			lee_drying = 300 * S.vscale, min_rain = 0.08, land_recycling = 0.08,
-			heat_mean = S.heat_mean, heat_gradient = S.heat_gradient, heat_variation = 16,
-			polar = true,
-			westerlies = S.westerlies, secondary_rain = 0.7, polar_rain = 0.6,
-		}
-		log(("climate: prevailing wind from %d degrees%s"):format(math.floor(wind + 0.5),
-			S.westerlies and ", with moisture from the south-west (north) and north-west (south),"
-			.. " and from the polar seas towards the poles" or ""))
-	end
+	-- Climate (geoform_climate): rainfall weights river flow (and so
+	-- erosion) at every step. Without a climate model the rain is even and
+	-- the biomes follow the game's heat/humidity noise.
+	local cp = geoform.climate_model and geoform.climate_model.start({settings = S,
+		seed = seed32, log = log})
 	local function update_rain()
-		if cp then model.rain = climate.rain(model.dem, S.sea_level, cp, model.rain) end
+		if cp then model.rain = cp.rain(model.dem, S.sea_level, model.rain) end
 	end
 
 	-- Extra, local smoothing (diffusion) on plains and worn hill country,
@@ -271,7 +255,7 @@ local function pregenerate()
 	-- Sea-level biome heat (it does not depend on the terrain): sets the
 	-- snowline for glacial erosion and the crags.
 	local heat0
-	if cp then heat0 = climate.biome_maps(dem, model.rain, S.sea_level, cp) end
+	if cp then heat0 = cp.biome_maps(dem, model.rain, S.sea_level) end
 	local chill = (tonumber(CONF.get("altitude_chill")) or 0.06) / S.vscale
 	if S.glacial_erosion and heat0 then
 		log(("glacial erosion: %d cells above the snowline worn down"):format(
@@ -510,7 +494,7 @@ local function pregenerate()
 			:format(count[0], count[1], count[2], count[3], count[4], count[5], count[6]))
 	end
 	if cp then
-		local heat, hum = climate.biome_maps(model.dem, model.rain, S.sea_level, cp)
+		local heat, hum = cp.biome_maps(model.dem, model.rain, S.sea_level)
 		-- heat stored +50 (so -50..205), humidity 0..100
 		for i = 1, N do heat[i] = heat[i] + 50 end
 		maps.heat = pack(heat, 1, false)
@@ -526,6 +510,7 @@ local function pregenerate()
 			return r
 		end)(), 1, false)
 	end
+	if cp then table.insert(features, 1, "climate") end
 	local meta = {
 		X = X, Y = Y, blocksize = S.blocksize, version = 1,
 		volcanoes = tec.volcanoes,

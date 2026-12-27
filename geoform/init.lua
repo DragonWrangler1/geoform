@@ -92,13 +92,9 @@ local S = {
 	center = setting("center", true),
 	vscale = setting("vertical_scale", 1.0),
 	relief_scale = setting("relief_scale", 0.5),
-	climate = setting("climate", true),
 	canyons = setting("canyons", 1.0),
 	plains = setting("plains", 0.0),
 	relict_hills = setting("relict_hills", 0.0),
-	wind_direction = setting("wind_direction", -1),
-	heat_mean = setting("heat_mean", 50),
-	heat_gradient = setting("heat_gradient", 80),
 	-- seas trapped between colliding continents become closed basins;
 	-- lakes in dry country shrink to salt lakes or dry out
 	basins = setting("basins", true),
@@ -106,9 +102,6 @@ local S = {
 	-- some active volcanoes have lava running down their creek beds
 	-- the highest summits are always snow, ice or bare rock
 	alpine_snow = setting("alpine_snow", true),
-	-- the wind always blows from the west; north of the equator moisture
-	-- also comes from the south-west, south of it from the north-west
-	westerlies = setting("westerlies", true),
 	-- bedrock layers and ore veins that follow the plate history
 	geology = setting("geology", true),
 	-- with geology, the share of the game's own scattered metal ores (and
@@ -393,6 +386,17 @@ function geoform.run_pregen_steps(stage, ctx, ran)
 	end
 end
 
+-- The climate model (geoform_climate): one provider, model.start(ctx) is
+-- called at pregeneration with ctx = {settings, seed, log} (it may draw
+-- from math.random, at a fixed point) and returns an object with
+-- rain(dem, sea, prev) (rain per cell, 1 = average), biome_maps(dem, rain,
+-- sea) (biome heat and humidity per cell, heat at sea level) and wind_from
+-- (degrees, saved in meta.json).
+function geoform.register_climate_model(model)
+	if geoform.climate_model then error("[geoform] a climate model is already registered") end
+	geoform.climate_model = model
+end
+
 -- Stream passes (geoform_lava, geoform_crags, geoform_lakeshores):
 -- make(G) is called with each loaded copy of the world grid (here, and in
 -- every mapgen thread through geoform.mapgen.register_stream_pass) and
@@ -421,6 +425,14 @@ core.register_on_mods_loaded(function()
 			local built, now = {}, {}
 			for n in meta.features:gmatch("[^,]+") do built[n] = true end
 			local warned = {}
+			if geoform.climate_model then
+				now.climate = true
+				-- (grids made before features were recorded have wind_from)
+				if not built.climate and not meta.wind_from then
+					core.log("warning", "[geoform] This world's grid was built without climate; "
+						.. "it applies only to new worlds")
+				end
+			end
 			for _, s in ipairs(PREGEN_STEPS) do
 				now[s.name] = true
 				if not built[s.name] and not warned[s.name] then

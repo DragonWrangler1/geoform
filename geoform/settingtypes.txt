@@ -128,19 +128,9 @@ geoform_canyons (Canyons) float 1.0 0.0 4.0
 geoform_lava_flows (Lava flows) bool false
 
 [Climate]
-# Rainfall, rain shadows and temperature computed from the terrain. They
-# drive biomes and river sizes. Off = the game's heat/humidity noise.
-geoform_climate (Climate model) bool true
-# Compass direction the prevailing wind comes from (0 = north, 90 = east,
-# 180 = south, 270 = west). -1 = random per world.
-geoform_wind_direction (Wind direction) int -1 -1 359
-# Average biome heat at sea level (Minetest Game biomes use 0-100).
-geoform_heat_mean (Mean heat) float 50 0 100
-# Heat difference between the warmest and coldest latitudes (equator to
-# poles).
-geoform_heat_gradient (Equator-to-pole heat difference) float 80 0 120
 
-# Share of the game's heat/humidity noise kept as local variation.
+# Share of the game's heat/humidity noise kept as local variation (with
+# geoform_climate).
 geoform_climate_local_variation (Local climate variation) float 0.15 0 1
 
 [Erosion]
@@ -198,15 +188,6 @@ geoform_alpine_snow (Realistic mountain climate) bool true
 # Biome heat lost per node of height with alpine_snow (about 6.5 C per km
 # when a node is about 15 m).
 geoform_alpine_chill (Mountain lapse rate) float 0.24 0.0 1.0
-
-# The wind always blows from the west, towards the east (wind_direction is
-# not used). North
-# of the equator (Z > 0) moisture also comes from the south-west, south of
-# it from the north-west, so coasts facing those ways get rain too.
-# Towards the poles moisture also comes from the polar seas (from the north
-# in the north, from the south in the south), more the closer to the pole.
-#
-geoform_westerlies (Westerly winds) bool true
 
 # With biome control: highland biome layers (Minetest Game's
 # tundra_highland, Ethereal's mountain) start at their game height times

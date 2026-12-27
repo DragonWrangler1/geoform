@@ -60,12 +60,13 @@ per world like any mod:
 
 | Mod | Feature | Needs |
 |---|---|---|
+| `geoform_climate` | climate from geography: winds, rain shadows, heat; drives river sizes and biomes (grid feature) | |
 | `geoform_palette` | Geoform's own biomes, trees and climate-coloured grass (Minetest Game) | |
 | `geoform_autumn` | autumn colours on broadleaf trees in cool country | `geoform_palette` |
 | `geoform_snow` | snow by climate: patchy when cool, complete when cold | `geoform_palette` |
-| `geoform_glaciers` | glacial valleys, fjords and moraines with erratic boulders (grid feature) | |
+| `geoform_glaciers` | glacial valleys, fjords and moraines with erratic boulders (grid feature) | `geoform_climate` |
 | `geoform_wetlands` | river deltas (grid feature), and marshes with pools, oxbow lakes, reeds and lilies | |
-| `geoform_atolls` | atolls on sunken volcanoes in warm seas (grid feature), with coral | |
+| `geoform_atolls` | atolls on sunken volcanoes in warm seas (grid feature), with coral | `geoform_climate` |
 | `geoform_lava` | lava creeks on some active volcanoes | |
 | `geoform_crags` | jagged crags on young, glacier-carved ranges (crag map: grid feature) | |
 | `geoform_lakeshores` | irregular lake shores with bays, points and islands | |
@@ -266,7 +267,10 @@ once the palette has replaced the game's biomes (a mod that depends on
    This runs on the emerge threads (`core.register_mapgen_script`), so
    generation is parallel and never blocks the server.
 
-Climate comes from the geography (computed with the grid, in under 1 s):
+Climate comes from the geography (`geoform_climate`, computed with the
+grid, in under 1 s; without it rain is even and biomes follow the game's
+heat/humidity noise, and marshes, crags and salt lakes lose their climate
+cues):
 - **Rain:** moist air comes off the sea with the prevailing wind. It
   blows from the west, towards the east (`westerlies`), and a second, weaker flow brings
   moisture from the equator side and the west: from the south-west north

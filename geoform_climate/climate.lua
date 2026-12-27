@@ -1,4 +1,4 @@
--- geoform/climate.lua
+-- geoform_climate/climate.lua
 -- Climate from geography, computed on the pregenerated grid.
 --
 -- Rainfall: moist air comes in from the sea with the prevailing wind and is
@@ -7,15 +7,15 @@
 -- some all the time (rain away from the coast), and much more where the
 -- ground rises under it (orographic rain on windward slopes). Descending
 -- air on lee slopes rains very little, so ranges cast rain shadows and
--- interiors far from the sea are dry. In worlds with westerlies the wind
--- always blows from the west (towards the east), and a second, weaker flow brings moisture
+-- interiors far from the sea are dry. With westerlies the wind always
+-- blows from the west (towards the east), and a second, weaker flow brings moisture
 -- from the equator side and the west: from the south-west north of the
 -- equator, from the north-west south of it. Towards the poles a third flow
 -- brings moisture from the polar seas (from the north in the north, the
 -- south in the south), growing with latitude.
 --
--- Temperature: by latitude (cold at both poles in newer worlds, colder to
--- the north in older ones), with gentle large-scale variation.
+-- Temperature: by latitude (cold at both poles), with gentle large-scale
+-- variation.
 -- The mapgen applies the drop with altitude per node.
 --
 -- Rainfall weights the river flow (wet regions get bigger rivers and more
