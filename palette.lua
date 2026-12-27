@@ -200,10 +200,6 @@ function P.register(sea)
 		y_min = SHORE, decoration = "default:snow"})
 
 	-- Trees
-	tree("apple_tree", {GRASS}, {"deciduous_forest"}, noise(0.024, 0.015, 250, 2, 3, 0.66))
-	log("apple_log", GRASS, {"deciduous_forest"}, 0.0015)
-	tree("apple_tree", {GRASS}, {"mixed_forest", "tropical_dry_forest"},
-		noise(0.002, 0.004, 250, 2, 3, 0.66))
 	-- Geoform's own trees (schematics/<species>_<form>_<n>.mts, made by
 	-- trees.lua): each form's density is shared by its variants, and the
 	-- tallest go first so they get the room. The files have two rows below
@@ -255,6 +251,15 @@ function P.register(sea)
 	tree("pine_bush", {SNOWY}, {"snowy_taiga"}, noise(-0.004, 0.01, 100, 137, 3, 0.7))
 	log("pine_log", LITTER, {"boreal_forest", "coniferous_forest"}, 0.0018)
 	log("pine_log", SNOWY, {"snowy_taiga"}, 0.0012)
+	-- apple: forest and orchard-like trees, old ones alone on the prairie
+	grove("apple_old", {GRASS}, {"prairie"}, noise(0, 0.0008, 250, 14, 3, 0.66))
+	grove("apple_old", {GRASS}, {"deciduous_forest"}, 0.0003)
+	grove("apple_tall", {GRASS}, {"deciduous_forest"}, noise(0.014, 0.009, 250, 2, 3, 0.66))
+	grove("apple_broad", {GRASS}, {"deciduous_forest"}, noise(0.008, 0.005, 250, 15, 3, 0.66))
+	grove("apple_broad", {GRASS}, {"mixed_forest", "tropical_dry_forest"},
+		noise(0.001, 0.002, 250, 2, 3, 0.66))
+	grove("apple_young", {GRASS}, {"deciduous_forest", "prairie"}, 0.001)
+	log("apple_log", GRASS, {"deciduous_forest"}, 0.0015)
 	-- aspen and birch
 	grove("aspen_tall", {GRASS}, {"deciduous_forest"}, noise(0.0, -0.015, 250, 2, 3, 0.66))
 	grove("aspen_tall", {GRASS, LITTER}, {"mixed_forest"}, noise(0.009, 0.007, 250, 3, 3, 0.66))

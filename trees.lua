@@ -24,6 +24,14 @@
 --   umbrella    a short trunk forking into limbs that hold flat, layered
 --               pads at one height
 --   wide        a low, leaning trunk under one broad flat crown
+-- apple
+--   broad       a short trunk under a broad, round crown, like an orchard
+--               tree
+--   tall        a forest tree: a taller trunk, a higher, narrower crown
+--   young       a small tree, a ball of leaves on a short trunk
+--   old         a gnarled tree standing alone: a 2x2 trunk and heavy
+--               limbs reaching far out, one of them dead
+--   (apples hang among the outer leaves, most on the underside)
 -- pine
 --   spruce      a tall cone of drooping tiers on whorls of branches
 --   snowy       the same with snow lying on the tiers
@@ -41,6 +49,7 @@ local JUNGLE = {wood = "default:jungletree", leaf = "default:jungleleaves"}
 local ASPEN = {wood = "default:aspen_tree", leaf = "default:aspen_leaves"}
 local ACACIA = {wood = "default:acacia_tree", leaf = "default:acacia_leaves"}
 local PINE = {wood = "default:pine_tree", leaf = "default:pine_needles", snow = "default:snow"}
+local APPLE = {wood = "default:tree", leaf = "default:leaves", fruit = "default:apple"}
 local pi = math.pi
 
 -- A sparse 3D grid that turns into a schematic table.
@@ -53,7 +62,7 @@ local function grid(N)
 		local c = g.cells[k]
 		-- wood wins over leaves, and both over snow
 		if c and c.kind == "wood" and kind ~= "wood" then return end
-		if c and c.kind == "leaf" and kind == "snow" then return end
+		if c and (c.kind == "leaf" or c.kind == "fruit") and kind == "snow" then return end
 		g.cells[k] = {x = x, y = y, z = z, kind = kind, p2 = p2 or 0}
 		if x < g.x0 then g.x0 = x end; if x > g.x1 then g.x1 = x end
 		if y < g.y0 then g.y0 = y end; if y > g.y1 then g.y1 = y end
@@ -77,6 +86,8 @@ local function grid(N)
 						data[i] = air
 					elseif c.kind == "wood" then
 						data[i] = {name = N.wood, param2 = c.p2, force_place = true}
+					elseif c.kind == "fruit" then
+						data[i] = {name = N.fruit}
 					elseif c.kind == "snow" then
 						data[i] = {name = N.snow or "default:snow"}
 					else
@@ -423,6 +434,98 @@ local function wide(seed)
 	return g.schematic()
 end
 
+-- Apple ---------------------------------------------------------------
+
+-- apples among the outermost leaves, mostly on the lower half of the crown
+local function apples(g, r, share)
+	local shell = {}
+	for _, c in pairs(g.cells) do
+		if c.kind == "leaf" and (not g.get(c.x, c.y - 1, c.z) or not g.get(c.x + 1, c.y, c.z)
+				or not g.get(c.x - 1, c.y, c.z) or not g.get(c.x, c.y, c.z + 1)
+				or not g.get(c.x, c.y, c.z - 1)) then
+			shell[#shell + 1] = c
+		end
+	end
+	for _, c in ipairs(shell) do
+		local low = not g.get(c.x, c.y - 1, c.z)
+		if r:next(0, 999) < share * (low and 15 or 6) then
+			g.set(c.x, c.y, c.z, "fruit")
+		end
+	end
+end
+
+-- a rounded crown of overlapping clumps on limbs spreading from the top
+-- of the trunk at (tx, h, tz)
+local function broad_crown(g, r, tx, h, tz, n, reach, rh, rv)
+	local a0 = r:next(0, 359) * pi / 180
+	for i = 1, n do
+		local a = a0 + (i - 1) * 2 * pi / n + r:next(-20, 20) * pi / 180
+		local len = r:next(reach * 7, reach * 10) / 10
+		local up = r:next(1, 3)
+		local ex, ez = tx + math.cos(a) * len, tz + math.sin(a) * len
+		limb(g, tx, h, tz, ex, h + up, ez)
+		clump(g, r, ex, h + up + 1, ez, r:next(rh * 9, rh * 11) / 10, r:next(rv * 9, rv * 11) / 10)
+	end
+	clump(g, r, tx, h + 2, tz, rh, rv + 0.3)
+end
+
+-- the orchard-style apple: a short trunk, a broad round crown
+local function apple_broad(seed)
+	local r = PcgRandom(seed)
+	local g = grid(APPLE)
+	local h = r:next(3, 5)
+	local tx, tz = r:next(-1, 1) * 0.6, r:next(-1, 1) * 0.6
+	limb(g, 0, -BELOW, 0, tx, h, tz)
+	broad_crown(g, r, tx, h, tz, r:next(3, 5), 2.5, 2.6, 1.8)
+	apples(g, r, 5)
+	return g.schematic()
+end
+
+-- a forest apple: a taller, straighter trunk and a higher, narrower crown
+local function apple_tall(seed)
+	local r = PcgRandom(seed)
+	local g = grid(APPLE)
+	local h = r:next(6, 9)
+	limb(g, 0, -BELOW, 0, 0, h, 0)
+	-- a low side branch or two with a small clump
+	for _ = 1, r:next(0, 2) do
+		local a = r:next(0, 359) * pi / 180
+		local y = r:next(3, h - 2)
+		local ex, ez = math.cos(a) * 2.5, math.sin(a) * 2.5
+		limb(g, 0, y, 0, ex, y + 1, ez)
+		clump(g, r, ex, y + 2, ez, 1.8, 1.3)
+	end
+	broad_crown(g, r, 0, h, 0, r:next(2, 4), 1.8, 2.3, 2.0)
+	apples(g, r, 3)
+	return g.schematic()
+end
+
+local function apple_young(seed)
+	local r = PcgRandom(seed)
+	local g = grid(APPLE)
+	local h = r:next(2, 3)
+	limb(g, 0, -BELOW, 0, 0, h, 0)
+	clump(g, r, 0, h + 2, 0, r:next(17, 21) / 10, r:next(15, 18) / 10)
+	limb(g, 0, h, 0, 0, h + 2, 0)
+	apples(g, r, 2)
+	return g.schematic()
+end
+
+-- an old, gnarled tree standing alone: a 2x2 trunk, low heavy limbs
+-- reaching far out, a dead branch
+local function apple_old(seed)
+	local r = PcgRandom(seed)
+	local g = grid(APPLE)
+	local h = r:next(4, 5)
+	limb(g, 0, -BELOW, 0, 0, h, 0, 2)
+	buttresses(g, r, 3, 2, 1)
+	broad_crown(g, r, 0.5, h, 0.5, r:next(5, 6), 4.2, 2.8, 1.9)
+	local a = r:next(0, 359) * pi / 180
+	limb(g, 0.5, h - 1, 0.5, 0.5 + math.cos(a) * 4, h + 3, 0.5 + math.sin(a) * 4)
+	apples(g, r, 6)
+	return g.schematic()
+end
+
 -- Pine ----------------------------------------------------------------
 
 -- snow on every needle that has nothing above it
@@ -557,6 +660,12 @@ function T.build()
 		acacia = {
 			umbrella = many(6, 9100, umbrella),
 			wide = many(3, 9200, wide),
+		},
+		apple = {
+			broad = many(5, 9700, apple_broad),
+			tall = many(4, 9800, apple_tall),
+			young = many(3, 9900, apple_young),
+			old = many(2, 10000, apple_old),
 		},
 		pine = {
 			spruce = many(5, 9300, pine_spruce),
