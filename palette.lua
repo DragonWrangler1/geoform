@@ -414,8 +414,47 @@ function P.register(sea)
 	end
 end
 
+-- Grass textures: Minetest Game's grass and dry grass (the dirt tops and
+-- sides and the grass plants) recoloured, shipped as geoform_*.png.
+local GRASS_NODES = {"default:dirt_with_grass", "default:dirt_with_grass_footsteps",
+	"default:dirt_with_dry_grass", "default:dry_dirt_with_dry_grass"}
+for i = 1, 5 do
+	GRASS_NODES[#GRASS_NODES + 1] = "default:grass_" .. i
+	GRASS_NODES[#GRASS_NODES + 1] = "default:dry_grass_" .. i
+end
+
+local function regrass(tex)
+	return (tex:gsub("default_(d?r?y?_?grass)", "geoform_%1"))
+end
+
+function P.retexture()
+	for _, name in ipairs(GRASS_NODES) do
+		local def = core.registered_nodes[name]
+		if def then
+			local tiles = {}
+			for i, t in ipairs(def.tiles or {}) do
+				if type(t) == "string" then
+					tiles[i] = regrass(t)
+				else
+					tiles[i] = table.copy(t)
+					if t.name then tiles[i].name = regrass(t.name) end
+				end
+			end
+			local o = {tiles = tiles}
+			if def.inventory_image and def.inventory_image ~= "" then
+				o.inventory_image = regrass(def.inventory_image)
+			end
+			if def.wield_image and def.wield_image ~= "" then
+				o.wield_image = regrass(def.wield_image)
+			end
+			core.override_item(name, o)
+		end
+	end
+end
+
 -- Replace Minetest Game's biomes and the decorations tied to them.
 function P.apply(sea)
+	P.retexture()
 	local keep = {}
 	for key, def in pairs(core.registered_decorations) do
 		local bl = def.biomes

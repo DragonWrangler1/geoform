@@ -312,8 +312,8 @@ geoform_biome_highland_scale (Highland biome scale) float 3 1 10
 # polar desert, snowy taiga, boreal forest, temperate desert, dry steppe,
 # prairie, shrubland, deciduous, mixed and coniferous forest, desert, sand
 # desert, savanna, tropical dry forest, rainforest), each with its shore
-# and sea floor. Not used when another mod adds biomes. Set it before the
-# world is first started.
+# and sea floor, its own trees, and recoloured grass. Not used when another
+# mod adds biomes. Set it before the world is first started.
 geoform_biome_palette (Geoform biome palette) bool false
 # Bedrock that follows the plate history: flat beds with coal seams in
 # sedimentary basins, folded beds in young mountain belts, steep

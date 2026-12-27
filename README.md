@@ -554,6 +554,11 @@ are the centres of the zones on a test planet; there 90% of the land gets a
 biome of the right zone. The biomes are named `geoform:<name>`, so the
 world's `geoform_biomes.conf` can move them like any other.
 
+The palette also recolours Minetest Game's grass: dirt with grass and
+both dry grass dirts (tops and sides) and the grass and dry grass plants
+use `textures/geoform_*.png`, a cooler meadow green and a pale straw in
+place of the original lime and orange.
+
 The palette has its own trees, 79 schematic files in `schematics/`
 (`<species>_<form>_<n>.mts`, made by `trees.lua`; its `export()` writes
 them again after a change, and a new file following the naming is used
