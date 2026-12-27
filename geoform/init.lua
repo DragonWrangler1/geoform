@@ -170,13 +170,16 @@ do
 	else
 		local wn = math.floor(win * 1000 + 0.5)
 		local q, r = seed_divmod(wn)
-		S.planet, S.planet_time = q, r / 1000
+		S.planet, S.planet_time, S.window_seeds = q, r / 1000, wn
 		-- The history runs on a clock within the first ~2000 units: the
 		-- planets below that are at their own time (as in scheme 1), and
 		-- the ones above reuse those clock windows, with their own seed.
 		local K = math.ceil(2000000 / wn)
 		S.age = ((q < K and q or q % K) * wn + r) / 1000
 	end
+	-- (for listing a planet's seeds: scheme, and seeds per planet)
+	S.seed_scheme = (S.plate_age >= 0) and 0 or scheme
+	S.window_seeds = S.window_seeds or math.floor(win * 1000 + 0.5)
 	wconf:set("planet", ("%d"):format(S.planet)) -- (for tools/preview.py)
 	wconf:write()
 end

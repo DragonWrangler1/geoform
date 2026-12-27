@@ -420,6 +420,88 @@ local function teleport(player, x, z)
 end
 
 ----------------------------------------------------------------------------
+-- Planet seeds (server admins): every seed of this world's planet, by
+-- stage of the plate cycle, in a text box that can be copied from
+----------------------------------------------------------------------------
+
+-- Decimal string of q * m + a, for a whole number q given as a decimal
+-- string and small whole numbers m and a (seeds can exceed 2^53).
+local function big_muladd(q, m, a)
+	local out, carry = {}, a
+	for i = #q, 1, -1 do
+		local v = tonumber(q:sub(i, i)) * m + carry
+		out[#out + 1] = v % 10
+		carry = floor(v / 10)
+	end
+	while carry > 0 do
+		out[#out + 1] = carry % 10
+		carry = floor(carry / 10)
+	end
+	local s = {}
+	for i = #out, 1, -1 do s[#s + 1] = out[i] end
+	return (table.concat(s):gsub("^0+(%d)", "%1"))
+end
+
+local function planet_seeds_text()
+	local S = geoform.settings
+	if (S.seed_scheme or 0) == 0 then
+		return "This world's plate time is set by the plate_age setting, so the seed does not choose it."
+	end
+	local wn = S.window_seeds or 12000
+	local qs = ("%d"):format(S.planet or 0)
+	local here, limit
+	if S.seed_scheme == 1 then
+		-- (old worlds: seeds wrap every 2000000)
+		here = floor((S.age or 0) * 1000 + 0.5) - (S.planet or 0) * wn
+		limit = math.min(wn, 2000000 - (S.planet or 0) * wn)
+	else
+		here = floor((S.planet_time or 0) * 1000 + 0.5)
+		limit = wn
+	end
+	local function seed(o) return big_muladd(qs, wn, o) end
+	local lines = {
+		("Planet %s: seeds %s to %s"):format(qs, seed(0), seed(limit - 1)),
+		"Within the planet, 1000 seeds are one unit of plate time.",
+	}
+	if S.seed_scheme == 1 then
+		lines[#lines + 1] = "(An older world: adding any multiple of 2000000 to a seed gives the same world.)"
+	end
+	lines[#lines + 1] = ""
+	local cycle, stages
+	if geoform.plate_cycle then cycle, stages = geoform.plate_cycle() end
+	if not cycle then
+		lines[#lines + 1] = "This world has no plate cycle, so its history has no named stages."
+		return table.concat(lines, "\n")
+	end
+	local c = 0
+	while c * cycle < limit do
+		for i, st in ipairs(stages) do
+			local a = c * cycle + math.ceil(st[1] * cycle)
+			local b = c * cycle + (stages[i + 1] and math.ceil(stages[i + 1][1] * cycle) or cycle) - 1
+			if b >= limit then b = limit - 1 end
+			if a <= b then
+				local mark = (here >= a and here <= b) and "   <- this world" or ""
+				lines[#lines + 1] = ("%s - %s   %s%s"):format(seed(a), seed(b), st[2], mark)
+			end
+		end
+		c = c + 1
+	end
+	return table.concat(lines, "\n")
+end
+
+local function show_planet_seeds(name)
+	local esc = core.formspec_escape
+	core.show_formspec(name, "geoform:planet_seeds", table.concat({
+		"formspec_version[4]",
+		"size[15,12]",
+		"label[0.3,0.5;Seeds of this planet, by stage of the plate cycle (select and copy)]",
+		("textarea[0.3,0.9;14.4,9.9;seeds;;%s]"):format(esc(planet_seeds_text())),
+		"button[0.3,11;3,0.8;back;Back to the map]",
+		"button_exit[11.7,11;3,0.8;close;Close]",
+	}))
+end
+
+----------------------------------------------------------------------------
 -- Formspec
 ----------------------------------------------------------------------------
 
@@ -516,7 +598,14 @@ local function show_map(player)
 	add("field[12.1,2.6;4.8,0.8;wpname;Waypoint name;]")
 	add("field_close_on_enter[wpname;false]")
 	add("button[12.1,3.6;4.8,0.8;addwp;Add waypoint]")
-	if can_tp then add("button[12.1,4.5;4.8,0.8;tp;Teleport there]") end
+	if full then
+		-- (server admins) every seed of this planet
+		if can_tp then add("button[12.1,4.5;2.35,0.8;tp;Teleport there]") end
+		add(("button[%s,4.5;%s,0.8;seeds;Planet seeds]"):format(can_tp and "14.55" or "12.1",
+			can_tp and "2.35" or "4.8"))
+	elseif can_tp then
+		add("button[12.1,4.5;4.8,0.8;tp;Teleport there]")
+	end
 	add("label[12.1,5.8;Waypoints]")
 	add(("textlist[12.1,6.1;4.8,4.6;wplist;%s;%d]"):format(table.concat(items, ","), chosen[name] or 0))
 	add("button[12.1,10.9;4.8,0.8;delwp;Remove waypoint]")
@@ -550,7 +639,17 @@ local function clamp_world(x, z)
 end
 
 core.register_on_player_receive_fields(function(player, formname, fields)
+	if formname == "geoform:planet_seeds" then
+		if fields.back then show_map(player) end
+		return true
+	end
 	if formname ~= "geoform:world_map" then return end
+	if fields.seeds then
+		if core.check_player_privs(player, {server = true}) then
+			show_planet_seeds(player:get_player_name())
+		end
+		return true
+	end
 	if fields.quit then return true end
 	local name = player:get_player_name()
 	-- typed coordinates

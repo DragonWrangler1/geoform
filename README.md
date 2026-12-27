@@ -763,6 +763,12 @@ time, and where the world is in the plate cycle (a supercontinent
 rifting, continents drifting apart, at their furthest apart, oceans
 closing, or a new supercontinent forming).
 
+Players with the `server` privilege also get **Planet seeds**: every seed
+of the world's planet, grouped by stage of the plate cycle, with this
+world's seed marked, in a box they can select and copy from. Handy for
+picking the seed of a new world at a chosen moment of the same planet's
+history.
+
 Sneak and place the map on a wall to hang it there: a 2x2 picture of the
 map with the parts its owner had explored, refreshed whenever the owner
 right-clicks it. Right-clicking a wall map opens the map for anyone.

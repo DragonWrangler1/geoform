@@ -18,22 +18,35 @@ local W = {
 	relict_hills = geoform.world_setting("relict_hills", 0.0),
 }
 
--- Where the world is in the plate cycle (history layout with a cycle):
--- a short description and the fraction of the cycle gone (0..1), or nil.
--- The cycle starts with a supercontinent rifting; halfway the continents
--- are furthest apart; then the oceans close and they gather again.
+-- The stages of the plate cycle (history layout with a cycle): the cycle
+-- length in seeds and a list of {from, name}, from = the fraction of the
+-- cycle where the stage starts; or nil. The cycle starts with a
+-- supercontinent rifting; halfway the continents are furthest apart; then
+-- the oceans close and they gather again.
+local STAGES = {
+	{0, "A supercontinent rifting apart"},
+	{0.05, "Continents drifting apart"},
+	{0.42, "Continents at their furthest apart"},
+	{0.58, "Oceans closing, continents converging"},
+	{0.9, "A new supercontinent forming"},
+}
+function geoform.plate_cycle()
+	local cycle = geoform.settings.cycle_length or 0
+	if W.continent_layout ~= "history" or cycle <= 0 then return nil end
+	return math.max(cycle, 500), STAGES
+end
+
+-- Where the world is in the plate cycle: a short description and the
+-- fraction of the cycle gone (0..1), or nil.
 function geoform.plate_phase()
-	local S = geoform.settings
-	local cy = (S.cycle_length or 0) / 1000
-	if W.continent_layout ~= "history" or cy <= 0 then return nil end
-	cy = math.max(cy, 0.5)
-	local h = (S.age % cy) / cy
-	local name
-	if h < 0.05 then name = "A supercontinent rifting apart"
-	elseif h < 0.42 then name = "Continents drifting apart"
-	elseif h < 0.58 then name = "Continents at their furthest apart"
-	elseif h < 0.9 then name = "Oceans closing, continents converging"
-	else name = "A new supercontinent forming" end
+	local cycle = geoform.plate_cycle()
+	if not cycle then return nil end
+	local cy = cycle / 1000
+	local h = (geoform.settings.age % cy) / cy
+	local name = STAGES[1][2]
+	for _, s in ipairs(STAGES) do
+		if h >= s[1] then name = s[2] end
+	end
 	return name, h
 end
 
