@@ -42,7 +42,7 @@ from PIL import Image, ImageDraw, ImageFont
 MOD_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # The mods of the pack that shape the grid (a new world gets all of them).
 GRID_MODS = ("geoform", "geoform_plates", "geoform_climate", "geoform_glaciers",
-             "geoform_wetlands", "geoform_atolls", "geoform_crags")
+             "geoform_wetlands", "geoform_atolls", "geoform_crags", "geoform_geology")
 
 MAPS = {  # name: (numpy dtype, as packed by pregenerate.lua)
     "dem": ">i2", "lakes": ">i2", "rivers": ">u4", "geo": "u1", "plate": "u1",

@@ -6,7 +6,9 @@
 -- Clicking the map picks a point: it can be kept as a waypoint (shown on
 -- the map and as a marker in the world), and players with the teleport
 -- privilege can jump there. Sneak-placing the map on a wall hangs it there
--- as a 2x2 picture showing what its owner has explored.
+-- as a 2x2 picture showing what its owner has explored. The map can also
+-- show the tectonic plates (their boundaries and how they move), and it
+-- names the world's planet and where it is in the plate cycle.
 --
 -- The base image is rendered once per world and cached in the world's
 -- grid folder; it is sent to clients as media. Exploration is kept per
@@ -20,6 +22,8 @@ local MAP_PX = 1024   -- base image size
 local FOG_N = 128     -- exploration grid
 local REVEAL = 1      -- explored radius around the player, in fog cells
 local TEX = "geoform_worldmap.png"
+local PLATE_TEX = "geoform_worldmap_plates.png"
+local PLATE_CACHE = "worldmap_plates_v1.png"
 -- cached image in the world's grid folder (renamed whenever the drawing
 -- changes, so existing worlds draw it again)
 local CACHE = "worldmap_v2.png"
@@ -133,6 +137,116 @@ local function render(maps, meta)
 	return core.encode_png(W, H, table.concat(parts), 6)
 end
 
+-- The plates overlay (transparent, the size of the base image): plate
+-- boundaries coloured by how the plates on either side move relative to
+-- each other (red: converging, yellow: pulling apart, white: sliding
+-- past), and an arrow from the middle of each plate in the direction it
+-- moves. Nil if the grid has no plate map.
+local function render_plates(maps, meta)
+	if not maps.plate or type(meta.plates) ~= "table" then return nil end
+	local plate = reader(maps.plate, 1, false)
+	local plates = meta.plates
+	local W = MAP_PX
+	local H = floor(W * Z / X + 0.5)
+	-- plate per pixel, and each plate's middle (mean pixel)
+	local P, sx, sy, n = {}, {}, {}, {}
+	for py = 0, H - 1 do
+		local cz = min(floor((H - 1 - py + 0.5) * Z / H), Z - 1)
+		for px = 0, W - 1 do
+			local cx = min(floor((px + 0.5) * X / W), X - 1)
+			local k = plate(cz * X + cx + 1)
+			P[py * W + px + 1] = k
+			sx[k], sy[k], n[k] = (sx[k] or 0) + px, (sy[k] or 0) + py, (n[k] or 0) + 1
+		end
+	end
+	local mid = {}
+	for k, c in pairs(n) do mid[k] = {sx[k] / c, sy[k] / c} end
+	-- motion of plate k on the map, in pixels per unit (north up)
+	local function vel(k)
+		local pl = plates[k]
+		if type(pl) ~= "table" then return 0, 0 end
+		return (tonumber(pl.vx) or 0) * W / X, -(tonumber(pl.vy) or 0) * H / Z
+	end
+	-- boundary colour between plates a and b: from their motion along the
+	-- line between their middles
+	local kinds = {}
+	local function kind(a, b)
+		local key = a * 256 + b
+		local c = kinds[key]
+		if c then return c end
+		local ma, mb = mid[a], mid[b]
+		local dx, dy = mb[1] - ma[1], mb[2] - ma[2]
+		local d = math.sqrt(dx * dx + dy * dy)
+		local vax, vay = vel(a)
+		local vbx, vby = vel(b)
+		local rx, ry = vax - vbx, vay - vby
+		local rl = math.sqrt(rx * rx + ry * ry)
+		local closing = d > 0 and (rx * dx + ry * dy) / d or 0
+		if rl < 1e-9 or math.abs(closing) < 0.4 * rl then
+			c = "\240\240\240\230" -- sliding past
+		elseif closing > 0 then
+			c = "\230\40\30\240" -- converging
+		else
+			c = "\250\210\40\240" -- pulling apart
+		end
+		kinds[key] = c
+		return c
+	end
+	local px = {}
+	local clear = "\0\0\0\0"
+	for i = 1, W * H do px[i] = clear end
+	for py = 0, H - 1 do
+		for x = 0, W - 1 do
+			local i = py * W + x + 1
+			local k = P[i]
+			local o = x < W - 1 and P[i + 1] ~= k and P[i + 1]
+				or py < H - 1 and P[i + W] ~= k and P[i + W] or nil
+			if o then
+				local c = kind(k, o)
+				px[i] = c
+				if x < W - 1 then px[i + 1] = c end
+			end
+		end
+	end
+	-- arrows: a dark-edged line from each plate's middle, with a head
+	local vmax = 0
+	for k in pairs(mid) do
+		local vx, vy = vel(k)
+		vmax = max(vmax, math.sqrt(vx * vx + vy * vy))
+	end
+	local function dot(x, y, c)
+		x, y = floor(x + 0.5), floor(y + 0.5)
+		if x >= 0 and y >= 0 and x < W and y < H then px[y * W + x + 1] = c end
+	end
+	local function line(x0, y0, x1, y1, c, wd)
+		local steps = max(math.abs(x1 - x0), math.abs(y1 - y0), 1)
+		for s = 0, steps do
+			local x, y = x0 + (x1 - x0) * s / steps, y0 + (y1 - y0) * s / steps
+			for oy = -wd, wd do for ox = -wd, wd do dot(x + ox, y + oy, c) end end
+		end
+	end
+	if vmax > 0 then
+		local L = 0.06 * W
+		for k, m in pairs(mid) do
+			local vx, vy = vel(k)
+			local v = math.sqrt(vx * vx + vy * vy)
+			if n[k] > 400 and v > 0.05 * vmax then
+				local ux, uy = vx / v, vy / v
+				local len = L * (0.35 + 0.65 * v / vmax)
+				local x1, y1 = m[1] + ux * len, m[2] + uy * len
+				local hx, hy = x1 - ux * 9, y1 - uy * 9
+				for pass = 1, 2 do
+					local c, wd = pass == 1 and "\20\20\20\220" or "\255\255\255\250", pass == 1 and 2 or 1
+					line(m[1], m[2], x1, y1, c, wd)
+					line(x1, y1, hx - uy * 6, hy + ux * 6, c, wd)
+					line(x1, y1, hx + uy * 6, hy - ux * 6, c, wd)
+				end
+			end
+		end
+	end
+	return core.encode_png(W, H, table.concat(px), 9)
+end
+
 ----------------------------------------------------------------------------
 -- Exploration
 ----------------------------------------------------------------------------
@@ -212,6 +326,7 @@ end
 -- player name -> {k, cu, cv, u0, v0, wu, hv}: zoom level (index into
 -- ZOOMS), view centre and the window last shown (map units, north up)
 local views = {}
+local plates_ready = false
 local picks = {}  -- player name -> {x, z}: the point picked on the map
 local chosen = {} -- player name -> index of the waypoint selected in the list
 local huds = {}   -- player name -> HUD ids of their waypoint markers
@@ -348,8 +463,13 @@ local function show_map(player)
 		"bgcolor[#00000088;true]",
 		"box[0.2,0.2;11.6,11.6;#4a3b28]",
 		("image[%f,%f;%f,%f;%s]"):format(S0, S0, size, size, esc(base)),
-		fog and ("image[%f,%f;%f,%f;%s]"):format(S0, S0, size, size, esc(fog)) or "",
 	}
+	if view.plates and plates_ready then
+		local ptex = zoom == 1 and PLATE_TEX
+			or ("[combine:%dx%d:%d,%d=%s"):format(pw, ph, -px0, -py0, PLATE_TEX)
+		fs[#fs + 1] = ("image[%f,%f;%f,%f;%s]"):format(S0, S0, size, size, esc(ptex))
+	end
+	if fog then fs[#fs + 1] = ("image[%f,%f;%f,%f;%s]"):format(S0, S0, size, size, esc(fog)) end
 	local function add(s) fs[#fs + 1] = s end
 	-- waypoints
 	local list = get_waypoints(player)
@@ -403,10 +523,22 @@ local function show_map(player)
 	add(("label[0.3,12.2;%s]"):format(esc(("Position %d, %d (height %d)"):format(pos.x, pos.z, pos.y))))
 	add(("label[0.3,12.7;%s]"):format(esc(("Zoom %dx: each click square is about %d nodes across"):format(
 		zoom, floor(wu * X * blocksize / PICK_N + 0.5)))))
-	add("button[4.6,11.95;0.9,0.8;zoomout;-]")
-	add("button[5.6,11.95;0.9,0.8;zoomin;+]")
-	add("button[6.6,11.95;3,0.8;me;Centre on me]")
-	add("button_exit[9.8,11.95;2,0.8;close;Close]")
+	add("button[4.6,11.95;0.8,0.8;zoomout;-]")
+	add("button[5.5,11.95;0.8,0.8;zoomin;+]")
+	add("button[6.4,11.95;2.4,0.8;me;Centre on me]")
+	if plates_ready then
+		add(("button[8.9,11.95;1.7,0.8;plates;%s]"):format(view.plates and "Hide plates" or "Plates"))
+		add("tooltip[plates;Tectonic plates: boundaries where they converge (red), pull apart "
+			.. "(yellow) or slide past each other (white); arrows show how each plate moves]")
+	end
+	add("button_exit[10.7,11.95;1.1,0.8;close;Close]")
+	-- the planet, and where it is in the plate cycle
+	local S = geoform.settings
+	add(("label[12.1,12.2;%s]"):format(esc(("Planet %d, plate time %.3f"):format(S.planet or 0, S.age or 0))))
+	local phase, frac = geoform.plate_phase and geoform.plate_phase()
+	if phase then
+		add(("label[12.1,12.7;%s]"):format(esc(("%s (%d%% of the cycle)"):format(phase, floor(frac * 100)))))
+	end
 	core.show_formspec(name, "geoform:world_map", table.concat(fs))
 end
 
@@ -466,6 +598,8 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 		local hw, hh = 0.5 / zoom, 0.5 / zoom
 		view.cu = min(max(view.cu, hw), 1 - hw)
 		view.cv = min(max(view.cv, hh), 1 - hh)
+	elseif fields.plates and view then
+		view.plates = not view.plates
 	elseif fields.addwp and pick then
 		if #list >= MAX_WAYPOINTS then
 			core.chat_send_player(name, ("You can keep up to %d waypoints."):format(MAX_WAYPOINTS))
@@ -791,6 +925,19 @@ core.register_on_mods_loaded(function()
 	end
 	core.dynamic_add_media({filename = TEX, filepath = path})
 	ready = true
+	local ppath = datapath .. PLATE_CACHE
+	f = io.open(ppath, "rb")
+	if f then
+		f:close()
+		plates_ready = true
+	else
+		local png = render_plates(maps, meta)
+		if png then
+			core.safe_file_write(ppath, png)
+			plates_ready = true
+		end
+	end
+	if plates_ready then core.dynamic_add_media({filename = PLATE_TEX, filepath = ppath}) end
 end)
 
 local timer = 0

@@ -18,6 +18,25 @@ local W = {
 	relict_hills = geoform.world_setting("relict_hills", 0.0),
 }
 
+-- Where the world is in the plate cycle (history layout with a cycle):
+-- a short description and the fraction of the cycle gone (0..1), or nil.
+-- The cycle starts with a supercontinent rifting; halfway the continents
+-- are furthest apart; then the oceans close and they gather again.
+function geoform.plate_phase()
+	local S = geoform.settings
+	local cy = (S.cycle_length or 0) / 1000
+	if W.continent_layout ~= "history" or cy <= 0 then return nil end
+	cy = math.max(cy, 0.5)
+	local h = (S.age % cy) / cy
+	local name
+	if h < 0.05 then name = "A supercontinent rifting apart"
+	elseif h < 0.42 then name = "Continents drifting apart"
+	elseif h < 0.58 then name = "Continents at their furthest apart"
+	elseif h < 0.9 then name = "Oceans closing, continents converging"
+	else name = "A new supercontinent forming" end
+	return name, h
+end
+
 geoform.register_terrain_source({
 	name = "tectonics",
 	generate = function(ctx)
