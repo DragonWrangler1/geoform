@@ -31,8 +31,11 @@
 --   other     biomes far from sea level (floatlands, Nether, End) are
 --             left as they are.
 --
--- Rules from other mods (geoform.biome_rule) and the world file
--- geoform_biomes.conf override the result per biome.
+-- Rules override the result per biome, in this order (later wins):
+-- profiles/<mod>.conf shipped with geoform for mods that are loaded, rules
+-- from other mods (geoform.biome_rule), the world's geoform_biomes.conf.
+-- A rule can also hand a biome's climate to another biome above a height
+-- (name.above).
 
 local B = {}
 
@@ -138,13 +141,26 @@ function B.resolve(sea, hs, rules)
 			for f in pairs(FIELDS) do
 				if r[f] ~= nil then e[f] = r[f]; e.custom = true end
 			end
+			if r.above ~= nil then e.above = r.above end
+		end
+	end
+	-- "above": another biome takes this one's climate above its y_max
+	-- (Ethereal's cold grassland turns to taiga on high ground)
+	for name, e in pairs(out) do
+		local base = e.above and e.above ~= "" and core.registered_biomes[e.above]
+		if base and e.y_max < 31000 and not e.off then
+			local v = name .. ">" .. e.above
+			out[v] = {name = v, base = e.above, role = "above", family = e.family,
+				heat = e.heat, humidity = e.humidity, y_min = e.y_max + 1, y_max = 31000,
+				y0 = e.y_max + 1, y1 = 31000, custom = true}
 		end
 	end
 	return out
 end
 
--- Rules from the world file: "name = off" / "name = on" or
--- "name.field = value" (fields y_min, y_max, heat, humidity, weight).
+-- Rules from a rules file: "name = off" / "name = on" or
+-- "name.field = value" (fields y_min, y_max, heat, humidity, weight, and
+-- above = the biome that takes over above y_max).
 function B.read_rules(path, rules)
 	rules = rules or {}
 	local f = io.open(path, "r")
@@ -156,6 +172,9 @@ function B.read_rules(path, rules)
 		if name and FIELDS[field] then
 			rules[name] = rules[name] or {}
 			rules[name][field] = tonumber(v)
+		elseif name and field == "above" then
+			rules[name] = rules[name] or {}
+			rules[name].above = v
 		elseif v == "off" or v == "on" then
 			rules[k] = rules[k] or {}
 			rules[k].off = v == "off"

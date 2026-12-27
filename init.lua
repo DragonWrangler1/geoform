@@ -321,7 +321,7 @@ geoform.biome_rules = {}
 -- Mods may set a biome's range or climate, or turn it off, before the
 -- game starts: geoform.biome_rule("mountain", {off = true}) or
 -- geoform.biome_rule("desert", {y_max = 400}). Fields: off, y_min, y_max,
--- heat, humidity, weight. y values are absolute heights.
+-- heat, humidity, weight, above. y values are absolute heights.
 function geoform.biome_rule(name, rule)
 	local r = geoform.biome_rules[name] or {}
 	for k, v in pairs(rule) do r[k] = v end
@@ -331,7 +331,18 @@ end
 local BIO = dofile(modpath .. "/biomes.lua")
 core.register_on_mods_loaded(function()
 	if not S.biome_control then return end
-	local rules = table.copy(geoform.biome_rules)
+	local rules = {}
+	-- shipped profiles for loaded mods, then mod rules, then the world file
+	for _, f in ipairs(core.get_dir_list(modpath .. "/profiles", false) or {}) do
+		local mod = f:match("^(.+)%.conf$")
+		if mod and core.get_modpath(mod) then
+			BIO.read_rules(modpath .. "/profiles/" .. f, rules)
+		end
+	end
+	for name, r in pairs(geoform.biome_rules) do
+		rules[name] = rules[name] or {}
+		for k, v in pairs(r) do rules[name][k] = v end
+	end
 	BIO.read_rules(worldpath .. "/geoform_biomes.conf", rules)
 	local res = BIO.resolve(S.sea_level, S.biome_highland_scale, rules)
 	geoform.biomes = res

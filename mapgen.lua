@@ -162,6 +162,12 @@ do
 		local r = RB and RB[d.name]
 		if id and not (r and r.off) then add_biome(id, d, r) end
 	end
+	-- another biome taking a biome's climate on high ground
+	for _, r in pairs(RB or {}) do
+		local d = r.base and core.registered_biomes[r.base]
+		local id = d and core.get_biome_id(r.base)
+		if id then add_biome(id, d, r) end
+	end
 end
 
 if NB == 0 then
@@ -248,6 +254,30 @@ local function compile_decorations()
 		end
 	end
 
+	-- node names and "group:name" entries (Mineclonia's trees grow on
+	-- group:grass_block_no_snow) to a set of content ids
+	local group_ids = {}
+	local function add_ids(set, list)
+		for _, n in ipairs(to_list(list)) do
+			local g = type(n) == "string" and n:match("^group:(.+)$")
+			if g then
+				if not group_ids[g] then
+					local ids = {}
+					for name, nd in pairs(core.registered_nodes) do
+						if (nd.groups or {})[g] and nd.groups[g] ~= 0 then
+							ids[#ids + 1] = core.get_content_id(name)
+						end
+					end
+					group_ids[g] = ids
+				end
+				for _, id in ipairs(group_ids[g]) do set[id] = true end
+			else
+				local id = resolve(n)
+				if id then set[id] = true end
+			end
+		end
+	end
+
 	local entries = {}
 	for key, d in pairs(core.registered_decorations) do
 		local id = type(key) == "number" and key or core.get_decoration_id(key) or 1e9
@@ -271,16 +301,10 @@ local function compile_decorations()
 			c = nil -- ceiling decorations are cave content; skip
 		end
 		if c then
-			for _, n in ipairs(to_list(d.place_on)) do
-				local id = resolve(n)
-				if id then c.place_on[id] = true end
-			end
+			add_ids(c.place_on, d.place_on)
 			if d.spawn_by and (d.num_spawn_by or -1) >= 0 then
 				c.spawn_by = {}
-				for _, n in ipairs(to_list(d.spawn_by)) do
-					local id = resolve(n)
-					if id then c.spawn_by[id] = true end
-				end
+				add_ids(c.spawn_by, d.spawn_by)
 				c.num_spawn_by = d.num_spawn_by
 				c.check_offset = d.check_offset or -1
 			end

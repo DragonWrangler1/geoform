@@ -417,6 +417,13 @@ Caves:
 
 ## Biomes from games and mods
 
+Tested with Minetest Game, Minetest Game with Ethereal, and Mineclonia.
+Mineclonia's own singlenode level generator is switched off in Geoform
+worlds (Geoform ships the `mcl_levelgen.conf` Mineclonia looks for).
+VoxeLibre (MineClone2) registers no biomes or decorations when the mapgen
+is singlenode, so under Geoform it only gets the built-in fallback biomes
+(grass, sand, snow; no trees).
+
 Games and mods give their biomes height limits made for the engine's own
 terrain, which seldom rises above 100 nodes. On Geoform's terrain those
 limits would cut a biome off half way up a hill (Ethereal's desert ends at
@@ -455,8 +462,12 @@ mangrove.y_max = 20
 swamp.humidity = 95
 ```
 
-Fields: `y_min`, `y_max`, `heat`, `humidity`, `weight`. Mods can do the
-same from Lua before the game starts (add `geoform` to `optional_depends`):
+Fields: `y_min`, `y_max`, `heat`, `humidity`, `weight`, and `above`: the
+biome that takes over this biome's climate above its `y_max`
+(`grassytwo.y_max = 180` with `grassytwo.above = taiga` turns cold
+grassland into taiga on high ground, with taiga's nodes and trees). Mods
+can do the same from Lua before the game starts (add `geoform` to
+`optional_depends`):
 
 ```lua
 if core.get_modpath("geoform") then
@@ -465,8 +476,12 @@ if core.get_modpath("geoform") then
 end
 ```
 
-The world file wins over mod rules. Rules only change where a biome goes;
-its nodes, decorations and ores stay the game's.
+Geoform also ships rules for some mods in `profiles/<mod>.conf`, used
+when that mod is loaded: Ethereal's cold grassland keeps a thin birch belt
+and turns to taiga above y 180, instead of covering high slopes with birch.
+Profiles come first, then mod rules, then the world file, which wins.
+Rules only change where a biome goes; its nodes, decorations and ores stay
+the game's.
 
 Decoration height limits follow the biomes too. A cap at or above the top
 of one of the decoration's biomes (Ethereal stops most of its trees and
