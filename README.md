@@ -61,6 +61,7 @@ per world like any mod:
 | Mod | Feature | Needs |
 |---|---|---|
 | `geoform_autumn` | autumn colours on broadleaf trees in cool country | the biome palette |
+| `geoform_snow` | snow by climate: patchy when cool, complete when cold | the biome palette |
 
 Feature mods that only decorate the map can be enabled or disabled at any
 time; chunks generated before keep how they were made.
@@ -72,6 +73,13 @@ finds the hooks in `geoform.mapgen`:
 - `geoform.mapgen.register_tree_hook(fn)`: `fn(key, heat, x, z)` is asked
   for each tree a decoration places (with the biome palette) and may
   return a schematic handle to place instead.
+- `geoform.mapgen.register_surface_pass(fn)`: `fn(ctx)` runs for each
+  chunk reaching the surface, after the decorations and before the grass
+  is coloured, with the chunk's node data, bounds and per-column ground
+  height, water level and heat (see the comment in `geoform/mapgen.lua`).
+In the main environment, `geoform.schematic_table(def)` and
+`geoform.schematic_variants(t, replacements, key)` register copies of a
+decoration's schematic in the same fixed variants Geoform uses.
 In the main environment, `geoform.palette_applied` is true once the biome
 palette has replaced the game's biomes (in Geoform's `on_mods_loaded`,
 which runs before a feature mod's).
@@ -594,10 +602,10 @@ autumn colours, one colour per tree (aspen and birch gold or amber,
 apple trees orange, red or amber), from none at heat 62 to all at 42.
 Towards the treeline (heat after the drop with altitude) the full-sized
 trees thin out between heat 40 and 30, and low, wind-sheared krummholz
-spruce takes over in the band from 24 to 40. Snow lies by climate rather
-than by biome: patchy from heat 34 down and complete below 24, heavier on
-slopes facing north, covering grass and turning the soil under it to
-dirt with snow.
+spruce takes over in the band from 24 to 40. With `geoform_snow`, snow
+lies by climate rather than by biome: patchy from heat 34 down and
+complete below 24, heavier on slopes facing north, covering grass and
+turning the soil under it to dirt with snow.
 
 Dry dirt (and everything drawn with
 it, such as dry soil) is recoloured from orange tan to a muted loam brown. The rainforest and coniferous
