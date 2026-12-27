@@ -2004,7 +2004,9 @@ function rotated_noise(np, ang, x0, z0, nx, nz, out)
 	end
 	local u0, v0 = floor(umin), floor(vmin)
 	local w, h = floor(umax) - u0 + 2, floor(vmax) - v0 + 2
-	local key = np.seed * 1e8 + w * 10000 + h
+	-- (a string: seeds of large planets reach 2^30, too big to pack with
+	-- the size into one exact number)
+	local key = np.seed .. ":" .. w .. "x" .. h
 	local m = rot_maps[key]
 	if not m then
 		m = ValueNoiseMap(np, {x = w, y = h, z = 1})
