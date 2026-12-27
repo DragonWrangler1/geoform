@@ -252,7 +252,7 @@ local function compile_decorations()
 	deco_ready = true
 	if not DECORATE then return end
 	local handles = core.ipc_get("geoform:schematics") or {}
-	local sheights = core.ipc_get("geoform:schematic_heights") or {}
+	local ssizes = core.ipc_get("geoform:schematic_sizes") or {}
 	-- biome control: decoration height limits follow the biomes'
 	local RB, RBI, BIOC = core.ipc_get("geoform:biomes"), nil, nil
 	if RB then
@@ -343,7 +343,11 @@ local function compile_decorations()
 				if #c.nodes == 0 then c = nil end
 			elseif d.deco_type == "schematic" then
 				c.schem = handles[tostring(e.key)]
-				c.sy = sheights[tostring(e.key)]
+				local size = ssizes[tostring(e.key)]
+				if size then
+					c.sy = size.y
+					c.sr = math.ceil(math.max(size.x, size.z) / 2)
+				end
 				c.rotation = d.rotation or "0"
 				c.offset = d.place_offset_y or 0
 				local f = {}
@@ -429,6 +433,11 @@ local H, WS, MM = {}, {}, {}      -- bordered column arrays
 local TOP, BIO, WL, CARVED = {}, {}, {}, {}
 local dbuf, p2buf, p2q = {}, {}, {}
 local schem_q = {}
+-- Trees at least this tall (schematic rows) that do not fit in the
+-- generated area are reported to the main thread instead of left out.
+local GIANT = 32
+local GIANTS = {}
+local ROT = {"0", "90", "180", "270"}
 
 local SEEDF = T.noise_offset and (T.noise_offset % 100003 + 13.37) or
 	(core.get_mapgen_setting("seed") or "0"):len() * 13.37 +
@@ -1334,7 +1343,16 @@ local function generate(vm, minp, maxp)
 									elseif ok and c.sy and base_y + c.offset + c.sy > emax.y
 											and not c.flags:find("place_center_y") then
 										-- would stick out of the top of the generated
-										-- area and be cut off: no tree here
+										-- area and be cut off: no tree here, but a
+										-- giant is placed later from the main thread
+										-- (giants.lua)
+										if c.sy >= GIANT then
+											GIANTS[#GIANTS + 1] = {x = x, y = base_y + 1 + c.offset,
+												z = z, s = c.schem, h = c.sy, r = c.sr or 8,
+												force = c.force, flags = c.flags,
+												rot = c.rotation == "random" and
+													ROT[1 + floor(rnd(x, z, 77) * 4)] or c.rotation}
+										end
 									elseif ok then
 										-- clear snow dust so the trunk can be placed
 										local v = vbase + ystride
@@ -1393,6 +1411,10 @@ local function generate(vm, minp, maxp)
 		local q = schem_q[i]
 		local c = q.c
 		core.place_schematic_on_vmanip(vm, q.pos, c.schem, c.rotation, nil, c.force, c.flags)
+	end
+	if GIANTS[1] then
+		core.save_gen_notify("geoform:giants", GIANTS)
+		GIANTS = {}
 	end
 
 	if PROFILE then lap(8) end

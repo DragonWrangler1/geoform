@@ -430,16 +430,17 @@ local function is_abs(path)
 	return path:sub(1, 1) == "/" or path:match("^%a:[/\\]") ~= nil
 end
 
--- Their heights go too, so a tree that would stick out of the top of the
--- generated area is left out instead of cut off.
+-- Their sizes go too: a tree that would stick out of the top of the
+-- generated area is left out instead of cut off, or, if it is a giant,
+-- placed later from here (giants.lua).
 core.register_on_mods_loaded(function()
-	local handles, heights = {}, {}
+	local handles, sizes = {}, {}
 	for key, def in pairs(core.registered_decorations) do
 		local schem = def.deco_type == "schematic" and def.schematic
 		if type(schem) == "string" and is_abs(schem) then
 			handles[tostring(key)] = schem
 			local t = core.read_schematic(schem, {})
-			heights[tostring(key)] = t and t.size and t.size.y
+			sizes[tostring(key)] = t and t.size
 		elseif schem then
 			if type(schem) == "string" then
 				schem = core.read_schematic(schem, {})
@@ -447,12 +448,12 @@ core.register_on_mods_loaded(function()
 			local h = schem and core.register_schematic(schem, def.replacements)
 			if h then
 				handles[tostring(key)] = h
-				heights[tostring(key)] = schem.size and schem.size.y
+				sizes[tostring(key)] = schem.size
 			end
 		end
 	end
 	core.ipc_set("geoform:schematics", handles)
-	core.ipc_set("geoform:schematic_heights", heights)
+	core.ipc_set("geoform:schematic_sizes", sizes)
 end)
 
 -- Ores a game ties to biomes are placed everywhere under a Lua mapgen
@@ -560,6 +561,7 @@ end)
 dofile(modpath .. "/worldmap.lua")
 -- Mist and sound at waterfalls.
 dofile(modpath .. "/falls.lua")
+dofile(modpath .. "/giants.lua")
 -- Earthquakes on seismic ground, and the springs they open.
 dofile(modpath .. "/quakes.lua")
 -- Cloud base above the hills, a third of the way up the tallest summit.

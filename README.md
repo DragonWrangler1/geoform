@@ -572,8 +572,11 @@ Wood runs through every clump of leaves so the leaves do not decay.
 
 A tree is only built in the chunk its base is in, so geoform leaves out
 any schematic (of any game or mod) that would stick out of the top of
-the generated area instead of cutting its top off. The tallest trees
-therefore grow only where the ground is low enough in its chunk.
+the generated area instead of cutting its top off. Giants (schematics at
+least 32 nodes tall, such as the old-growth spruce) are not left out:
+the mapgen reports them, and once the area above has been generated they
+are placed whole from the main thread (`giants.lua`). Giants still
+waiting are kept in mod storage, so a restart does not lose them.
 
 The palette replaces the game's biomes and the decorations tied to them.
 Decorations of other mods stay, and flowers, mushrooms, water lilies,
