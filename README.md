@@ -554,7 +554,7 @@ are the centres of the zones on a test planet; there 90% of the land gets a
 biome of the right zone. The biomes are named `geoform:<name>`, so the
 world's `geoform_biomes.conf` can move them like any other.
 
-The palette has its own trees, 72 schematic files in `schematics/`
+The palette has its own trees, 79 schematic files in `schematics/`
 (`<species>_<form>_<n>.mts`, made by `trees.lua`; its `export()` writes
 them again after a change, and a new file following the naming is used
 automatically):
@@ -566,9 +566,14 @@ automatically):
 | Birch | clumps of two or three slender, leaning stems, and single stems, with airy weeping crowns (aspen wood and leaves) |
 | Acacia | umbrella trees with flat, layered pads on forking limbs; wide, leaning trees under one broad crown |
 | Apple | broad, orchard-like trees with round crowns; taller forest trees; young trees; old, gnarled trees on 2x2 trunks standing alone on the prairie; apples among the outer leaves |
-| Pine | spruce, tall cones of drooping tiers; the same with snow on the tiers (snowy taiga); Scots pine, a bare trunk with a flat crown; small young cones |
+| Pine | spruce, tall cones of drooping tiers; the same with snow on the tiers (snowy taiga); Scots pine, a bare trunk with a flat crown; small young cones; old-growth spruce up to 40 nodes tall on 2x2 trunks, plain and snowy |
 
 Wood runs through every clump of leaves so the leaves do not decay.
+
+A tree is only built in the chunk its base is in, so geoform leaves out
+any schematic (of any game or mod) that would stick out of the top of
+the generated area instead of cutting its top off. The tallest trees
+therefore grow only where the ground is low enough in its chunk.
 
 The palette replaces the game's biomes and the decorations tied to them.
 Decorations of other mods stay, and flowers, mushrooms, water lilies,

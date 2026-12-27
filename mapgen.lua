@@ -252,6 +252,7 @@ local function compile_decorations()
 	deco_ready = true
 	if not DECORATE then return end
 	local handles = core.ipc_get("geoform:schematics") or {}
+	local sheights = core.ipc_get("geoform:schematic_heights") or {}
 	-- biome control: decoration height limits follow the biomes'
 	local RB, RBI, BIOC = core.ipc_get("geoform:biomes"), nil, nil
 	if RB then
@@ -342,6 +343,7 @@ local function compile_decorations()
 				if #c.nodes == 0 then c = nil end
 			elseif d.deco_type == "schematic" then
 				c.schem = handles[tostring(e.key)]
+				c.sy = sheights[tostring(e.key)]
 				c.rotation = d.rotation or "0"
 				c.offset = d.place_offset_y or 0
 				local f = {}
@@ -1329,6 +1331,10 @@ local function generate(vm, minp, maxp)
 											end
 											v = v + ystride
 										end
+									elseif ok and c.sy and base_y + c.offset + c.sy > emax.y
+											and not c.flags:find("place_center_y") then
+										-- would stick out of the top of the generated
+										-- area and be cut off: no tree here
 									elseif ok then
 										-- clear snow dust so the trunk can be placed
 										local v = vbase + ystride

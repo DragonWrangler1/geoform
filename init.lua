@@ -430,21 +430,29 @@ local function is_abs(path)
 	return path:sub(1, 1) == "/" or path:match("^%a:[/\\]") ~= nil
 end
 
+-- Their heights go too, so a tree that would stick out of the top of the
+-- generated area is left out instead of cut off.
 core.register_on_mods_loaded(function()
-	local handles = {}
+	local handles, heights = {}, {}
 	for key, def in pairs(core.registered_decorations) do
 		local schem = def.deco_type == "schematic" and def.schematic
 		if type(schem) == "string" and is_abs(schem) then
 			handles[tostring(key)] = schem
+			local t = core.read_schematic(schem, {})
+			heights[tostring(key)] = t and t.size and t.size.y
 		elseif schem then
 			if type(schem) == "string" then
 				schem = core.read_schematic(schem, {})
 			end
 			local h = schem and core.register_schematic(schem, def.replacements)
-			if h then handles[tostring(key)] = h end
+			if h then
+				handles[tostring(key)] = h
+				heights[tostring(key)] = schem.size and schem.size.y
+			end
 		end
 	end
 	core.ipc_set("geoform:schematics", handles)
+	core.ipc_set("geoform:schematic_heights", heights)
 end)
 
 -- Ores a game ties to biomes are placed everywhere under a Lua mapgen

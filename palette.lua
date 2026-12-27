@@ -238,7 +238,10 @@ function P.register(sea)
 	end
 	local function jungle(form, ...) grove("jungle_" .. form, ...) end
 
-	-- conifers
+	-- conifers: old-growth giants first, in the wettest and coolest forests
+	grove("pine_old", {LITTER}, {"coniferous_forest"}, noise(0.0006, 0.0015, 250, 16, 3, 0.66))
+	grove("pine_old", {LITTER}, {"boreal_forest"}, noise(0.0002, 0.0008, 250, 17, 3, 0.66))
+	grove("pine_oldsnowy", {SNOWY}, {"snowy_taiga"}, noise(0.0002, 0.0008, 250, 18, 3, 0.66))
 	grove("pine_snowy", {SNOWY}, {"snowy_taiga"}, noise(0.008, 0.03, 250, 2, 3, 0.66))
 	grove("pine_spruce", {LITTER}, {"boreal_forest", "coniferous_forest"},
 		noise(0.010, 0.048, 250, 2, 3, 0.66))

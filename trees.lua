@@ -37,6 +37,10 @@
 --   snowy       the same with snow lying on the tiers
 --   scots       a tall bare trunk with a flat, irregular crown at the top
 --   small       a young, dense cone
+--   old         old-growth spruce, up to 40 nodes: a 2x2 trunk on root
+--               flares, bare and stubbed low down, then a long cone of
+--               drooping tiers on whorls of eight boughs
+--   oldsnowy    the same with snow on the tiers
 --
 -- Wood runs through every clump of leaves so no leaf is out of reach of
 -- leaf decay. Every schematic has two rows below the ground: place it
@@ -585,6 +589,61 @@ local function pine_spruce(seed, snowy)
 	return g.schematic()
 end
 
+-- an old-growth spruce: a 2x2 trunk on root flares, bare and stubbed low
+-- down where the old branches have fallen away, then a long, slender cone
+-- of drooping tiers that is broadest a third of the way up
+local function pine_old(seed, snowy)
+	local r = PcgRandom(seed)
+	local g = grid(PINE)
+	local h = r:next(30, 36)
+	limb(g, 0, -BELOW, 0, 0, h, 0, 2)
+	buttresses(g, r, r:next(4, 6), 2, r:next(1, 2))
+	local c0 = math.floor(h * r:next(38, 46) / 100)
+	-- stubs of shed branches below the crown
+	for _ = 1, r:next(2, 4) do
+		local y = r:next(4, c0 - 1)
+		local a = r:next(0, 7) * pi / 4
+		limb(g, 0.5, y, 0.5, 0.5 + math.cos(a) * 2, y, 0.5 + math.sin(a) * 2)
+	end
+	local rmax = r:next(50, 60) / 10
+	local y = c0
+	while y <= h do
+		local t = (y - c0) / (h - c0)
+		-- widest near the bottom of the crown, narrowing to a spire
+		local rad = rmax * (1 - t) ^ 1.1 + 0.6
+		local ir = math.ceil(rad) + 1
+		for dx = -ir, ir do
+			for dz = -ir, ir do
+				local d = math.sqrt((dx - 0.5) ^ 2 + (dz - 0.5) ^ 2)
+				if d <= rad and (d < rad - 0.8 or r:next(0, 99) < 70) then
+					g.set(dx, y, dz, "leaf")
+					if d > rad - 1.4 and rad > 2 then
+						g.set(dx, y - 1, dz, "leaf")
+					end
+				end
+			end
+		end
+		-- the whorl: eight boughs
+		local sl = rad - 2
+		if sl >= 1 then
+			for i = 0, 7 do
+				local a = i * pi / 4 + r:next(-15, 15) * pi / 180
+				limb(g, 0.5, y, 0.5, 0.5 + math.cos(a) * sl, y, 0.5 + math.sin(a) * sl)
+			end
+		end
+		-- needles close round the trunk between the upper tiers
+		if t > 0.5 then
+			for _, d in ipairs({{-1, 0}, {2, 0}, {0, -1}, {0, 2}, {-1, 1}, {2, 1}, {1, -1}, {1, 2}}) do
+				g.set(d[1], y + 1, d[2], "leaf")
+			end
+		end
+		y = y + (t < 0.6 and 3 or 2)
+	end
+	for i = 1, 3 do g.set(0, h + i, 0, "leaf") end
+	if snowy then snow(g, r) end
+	return g.schematic()
+end
+
 local function pine_small(seed)
 	local r = PcgRandom(seed)
 	local g = grid(PINE)
@@ -672,6 +731,8 @@ function T.build()
 			snowy = many(4, 9400, pine_spruce, true),
 			scots = many(3, 9500, pine_scots),
 			small = many(4, 9600, pine_small),
+			old = many(4, 9650, pine_old),
+			oldsnowy = many(3, 9680, pine_old, true),
 		},
 	}
 end
