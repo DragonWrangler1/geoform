@@ -1,0 +1,6 @@
+# Jagged crags on high ground: knife-edge ridges and spires, up to about
+# 70 nodes tall at 1.0. They follow the tectonics: young ranges still being
+# raised at plate boundaries, carved by glaciers near and above the
+# snowline; old worn-down ranges stay rounded. 0 = none. Takes effect for
+# new worlds.
+geoform_crags (Crags) float 1.0 0.0 3.0

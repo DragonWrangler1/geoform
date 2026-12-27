@@ -466,27 +466,11 @@ local function pregenerate()
 			return c
 		end)(), 1, false),
 	}
-	-- Crags: where the mountains are young (active plate boundaries are
-	-- still raising them) and high enough for glaciers to carve them into
-	-- aretes and horns. 0..255 per cell; the mapgen adds the crags.
-	if (S.crags or 0) > 0 then
-		local RS = S.relief_scale * S.vscale
-		local crag = {}
-		local mdem = model.dem
-		local tgeo = tec.geo
-		for i = 1, N do
-			local up = smoothstep(40, 280, (active[i] + 0.5 * intra[i]) / RS)
-			local g = 0
-			if heat0 then
-				local ela = S.sea_level + (heat0[i] - 20) / chill
-				g = smoothstep(ela - 150 * S.vscale, ela + 50 * S.vscale, mdem[i])
-			end
-			local c = up * (0.3 + 0.7 * g)
-			if bit.band(tgeo[i], 2) ~= 0 then c = 0 end -- young volcano cones
-			crag[i] = math.floor(c * 255 + 0.5)
-		end
-		maps.crag = pack(crag, 1, false)
-	end
+	-- Grid maps from feature mods (geoform_crags: where the mountains are
+	-- young and glacier-carved).
+	geoform.run_pregen_steps("maps", {model = model, maps = maps, pack = pack, geo = tec.geo,
+		heat = heat0, chill = chill, active = active, intra = intra, settings = S, conf = CONF,
+		log = log, X = X, Y = Y}, features)
 	-- Rock provinces for the bedrock layers and ore veins (geology.lua):
 	-- low 3 bits the province, high 5 bits its strength (0..31).
 	if S.geology then

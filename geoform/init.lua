@@ -137,7 +137,6 @@ local S = {
 	landslides = setting("landslides", true),
 	lake_sediment = setting("lake_sediment", true),
 	ocean_compress = setting("ocean_compress", true),
-	crags = setting("crags", 1.0),
 	max_height = setting("max_height", 0),
 	max_depth = setting("max_depth", 200),
 	hotspots = setting("hotspots", 12),
@@ -355,6 +354,12 @@ core.register_chatcommand("geoform_biomes", {
 --              seed (32-bit), X, Y (grid size), estuaries (cells of the
 --              estuary mouths). fn returns true if it changed the ground
 --              (the rivers are then re-routed where it did).
+--   maps       once the grid's main maps are made, before the rock
+--              provinces and the climate. ctx: model, maps, pack (as for
+--              climate), geo, heat (sea-level biome heat per cell, may be
+--              nil), chill, active and intra (uplift at active plate
+--              boundaries and inside the plates, per cell), settings,
+--              conf, log, X, Y.
 --   climate    once the biome climate is known (worlds with a climate
 --              model only). ctx: model, maps (the maps being saved: add
 --              one with maps[name] = ctx.pack(values, bytes, signed)),
@@ -388,21 +393,21 @@ function geoform.run_pregen_steps(stage, ctx, ran)
 	end
 end
 
--- Stream passes (geoform_lava): fn(G) is called with each loaded copy of
--- the world grid (here, and in every mapgen thread through
--- geoform.mapgen.register_stream_pass) and returns fn(ctx), run in the
--- grid's column generation after the streams are settled and before they
--- are drained (see grid.lua, G.add_stream_pass).
+-- Stream passes (geoform_lava, geoform_crags, geoform_lakeshores):
+-- make(G) is called with each loaded copy of the world grid (here, and in
+-- every mapgen thread through geoform.mapgen.register_stream_pass) and
+-- returns fn(ctx), run in the grid's column generation at the given stage
+-- (see grid.lua, G.add_stream_pass).
 local STREAM_PASSES = {}
 local G
-function geoform.register_stream_pass(make)
-	STREAM_PASSES[#STREAM_PASSES + 1] = make
-	if G then G.add_stream_pass(make(G)) end
+function geoform.register_stream_pass(make, stage)
+	STREAM_PASSES[#STREAM_PASSES + 1] = {make = make, stage = stage}
+	if G then G.add_stream_pass(make(G), stage) end
 end
 local function load_G()
 	if not G then
 		G = dofile(modpath .. "/grid.lua")
-		for _, make in ipairs(STREAM_PASSES) do G.add_stream_pass(make(G)) end
+		for _, p in ipairs(STREAM_PASSES) do G.add_stream_pass(p.make(G), p.stage) end
 	end
 	return G
 end

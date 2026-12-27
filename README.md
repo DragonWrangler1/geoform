@@ -67,6 +67,8 @@ per world like any mod:
 | `geoform_wetlands` | river deltas (grid feature), and marshes with pools, oxbow lakes, reeds and lilies | |
 | `geoform_atolls` | atolls on sunken volcanoes in warm seas (grid feature), with coral | |
 | `geoform_lava` | lava creeks on some active volcanoes | |
+| `geoform_crags` | jagged crags on young, glacier-carved ranges (crag map: grid feature) | |
+| `geoform_lakeshores` | irregular lake shores with bays, points and islands | |
 | `geoform_waterfalls` | spray and a roar at the foot of waterfalls | |
 | `geoform_clouds` | a cloud base that suits the world's relief | |
 | `geoform_quakes` | earthquakes on seismic ground, and the springs they open | |
@@ -97,11 +99,13 @@ finds the hooks in `geoform.mapgen`:
   chunk reaching the surface, after the ore veins and before the grass
   is coloured, with the chunk's node data, bounds and per-column ground
   height, water level and heat.
-- `geoform.mapgen.register_stream_pass(make)`: `make(G)` returns `fn(ctx)`,
-  run inside the world grid's column generation once the streams are
-  settled (lava creeks); register the same `make` in the main
-  environment with `geoform.register_stream_pass(make)`, so the server's
-  copy of the grid agrees.
+- `geoform.mapgen.register_stream_pass(make, stage)`: `make(G)` returns
+  `fn(ctx)`, run inside the world grid's column generation at a stage:
+  `shores` (lake shores), `streams` (the default: lava creeks) or `relief`
+  (crags). Register the same `make` in the main environment with
+  `geoform.register_stream_pass(make, stage)`, so the server's copy of
+  the grid agrees. `G.cell_map(name, bytes, signed)` reads a map a
+  pregeneration step added to the grid.
 - `geoform.mapgen.grid` is the world grid (`geoform/grid.lua`) and
   `geoform.mapgen.resolve(name)` a node's content id.
 What each `ctx` holds is in the comments in `geoform/mapgen.lua` and
@@ -247,15 +251,15 @@ once the palette has replaced the game's biomes (a mod that depends on
    - **Rivers at the coast** (`coastal_river_min`): stream systems
      draining less than 0.04 km² don't reach the sea as rivers, so coasts
      get fewer, larger rivers.
-8. **Crags** (`crags`), added at map time: high ground gets knife-edge
-   ridges about 90 nodes apart and spires about 30 apart, up to ~70 nodes
-   tall, from sharpened ridged noise. In timeline worlds they are
-   tectonic: they form on young ranges that plate boundaries are still
-   raising (collisions, coastal ranges, arcs), most strongly near and
-   above the snowline where glaciers carve aretes and horns. Old,
-   worn-down ranges and volcano cones stay smooth. (Earlier crag worlds
-   pick jagged ranges with a regional noise.) Crags fade out towards
-   rivers, dry stream beds and lakes, and only ever raise dry ground.
+8. **Crags** (`geoform_crags`, height set by `crags`), added at map time:
+   high ground gets knife-edge ridges about 90 nodes apart and spires
+   about 30 apart, up to ~70 nodes tall, from sharpened ridged noise. They
+   are tectonic: they form on young ranges that plate boundaries are
+   still raising (collisions, coastal ranges, arcs), most strongly near
+   and above the snowline where glaciers carve aretes and horns (the crag
+   map, made with the grid). Old, worn-down ranges and volcano cones stay
+   smooth. Crags fade out towards rivers, dry stream beds and lakes, and
+   only ever raise dry ground.
 9. **Rendering at map time** uses mapgen_rivers' polygon and river
    algorithm. River width grows with catchment area, lakes sit at their
    real spill levels, and the polygons are twisted to follow the rivers.
@@ -319,9 +323,9 @@ Landforms away from plate boundaries:
   floor is worked out from nearby ground and the world grid only, so a
   slot looks the same whichever chunk it is generated in.
 
-**Lake shores.** Lake shores are warped sideways and roughened near the
-waterline, so lakes get bays, points and the odd island instead of being
-round. Rivers flowing in are left alone.
+**Lake shores** (`geoform_lakeshores`). Lake shores are warped sideways
+and roughened near the waterline, so lakes get bays, points and the odd
+island instead of being round. Rivers flowing in are left alone.
 
 **Waterfalls and canyons.**
 - A few large upland rivers have cut a canyon back into the land: 20-60

@@ -601,11 +601,11 @@ do
 			end)
 		end,
 		-- make(G) returns fn(ctx), run inside the grid's column generation
-		-- (see G.add_stream_pass); register it in the main environment too,
+		-- at a stage (see G.add_stream_pass); register it in the main environment too,
 		-- with geoform.register_stream_pass, so the server's copy of the grid
 		-- agrees.
-		register_stream_pass = function(make)
-			T.add_stream_pass(make(T))
+		register_stream_pass = function(make, stage)
+			T.add_stream_pass(make(T), stage)
 		end,
 	}
 

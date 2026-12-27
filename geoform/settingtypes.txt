@@ -87,16 +87,8 @@ geoform_lake_sediment (Lake sediment and outlets) bool true
 # seas kept) instead of flattening everything below 60 nodes.
 geoform_ocean_compress (Compress ocean depth) bool true
 
-# Jagged crags on high ground: knife-edge ridges and spires, up to about
-# 70 nodes tall at 1.0. In timeline worlds they follow the tectonics:
-# young ranges still being raised at plate boundaries, carved by glaciers
-# near and above the snowline; old worn-down ranges stay rounded.
-# 0 = none.
-geoform_crags (Crags) float 1.0 0.0 3.0
-
 # Highest ground (y). Summits level off smoothly just below it, crags
-# included. 0 = no limit (the default; worlds made between crags and the
-# plate cycle keep 600).
+# included. 0 = no limit.
 geoform_max_height (Highest ground) int 0 0 30000
 
 # Deepest sea floor, in nodes below y = 0. The sea floor levels off
@@ -122,9 +114,6 @@ geoform_slot_canyon_share (Slot canyon share) float 0.5 0.0 1.0
 # two and open into wider chambers, and their walls are undercut: narrow
 # at the rim, wider below. Off: straight slots with plain walls.
 geoform_winding_slots (Winding slot canyons) bool true
-# Irregular lake shores: bays, points and small islands instead of round
-# lakes. Off = the plain contour of the ground at the lake's level.
-geoform_lake_shores (Irregular lake shores) bool true
 # Waterfalls: where a creek meets much lower water, it either cuts a gully
 # down to it or (in some areas) cuts a gorge back into the land with a
 # waterfall at its head. Off = gullies only.

@@ -61,7 +61,6 @@ end
 
 local X, Z, dem, lakes, dirs, rivers, offset_x, offset_z, geo, meta
 local ccan -- canyon depth map (nil in older worlds)
-local ccrag -- crag potential, 0..255: young, glaciated mountains (nil in older worlds)
 -- rock province per cell (geology.lua) and marsh wetness per cell (nil in
 -- older worlds)
 local crock, cwet
@@ -91,7 +90,6 @@ local function load()
 		if maps.rain then crain = loader(maps.rain, 1, false) end
 	end
 	if maps.canyon then ccan = loader(maps.canyon, 1, false) end
-	if maps.crag then ccrag = loader(maps.crag, 1, false) end
 	if maps.rock then crock = loader(maps.rock, 1, false) end
 	if maps.wet then cwet = loader(maps.wet, 1, false) end
 	if S.center then
@@ -99,6 +97,22 @@ local function load()
 		map_offset.z = blocksize * Z / 2
 	end
 	G.X, G.Z, G.meta = X, Z, meta
+	G.map_offset = map_offset
+end
+
+-- A grid map by name (as feature mods add them at pregeneration), decoded
+-- once: per cell (index z * X + x + 1), bytes each, signed or not; nil if
+-- the world's grid has no such map.
+local cell_maps = {}
+function G.cell_map(name, bytes, signed)
+	if not loaded then load() end
+	local m = cell_maps[name]
+	if m == nil then
+		local maps = core.ipc_get("geoform:maps")
+		m = maps[name] and loader(maps[name], bytes, signed) or false
+		cell_maps[name] = m
+	end
+	return m or nil
 end
 
 local function index(x, z) return z * X + x + 1 end
@@ -1040,225 +1054,6 @@ G.GEO_SLOT_CUT = 1024 -- any column a winding slot cut down
 slot_maps.WX, slot_maps.WZ, slot_maps.WW, slot_maps.BX, slot_maps.BZ = {}, {}, {}, {}, {}
 local SN, SD, SHT, SHU, SL, SL2 = {}, {}, {}, {}, {}, {}
 
--- Irregular lake shores. Near a lake (not the sea), the shore is warped
--- sideways by smooth noise (bays and points tens of nodes across: the
--- ground is taken from up to ~16 columns away, fading out away from the
--- shore, near rivers and near other water), then roughened a little up and
--- down. Water follows: below the lake level is lake, above is dry.
-local LAKE_SHORES = CONF.get_bool("lake_shores", true)
--- noise maps by area size; also .sws (water level before the warp) and
--- .smod (columns the warp changed)
-local shore_maps = {sws = {}, smod = {}}
-local SHX, SHZ, SHN, SHN2 = {}, {}, {}, {}
-local LLV, LLV2, SHH, SDS, OTH, OTH2 = {}, {}, {}, {}, {}, {}
-local SHORE_BAND = 26
-local SHORE_WARP = 16
-local function lake_shores(x0, z0, nx, nz, H, WS, RD, sea)
-	local n = nx * nz
-	local SWS, SMOD = shore_maps.sws, shore_maps.smod
-	local any = false
-	for j = 1, n do
-		local w = floor(WS[j])
-		LLV2[j] = (w > H[j] and RD[j] > 1.5 and (w > sea or INL[j])) and w or false
-		LLV[j] = false
-	end
-	-- lake cores: the same level all across a 5x5 patch
-	for z = 2, nz - 3 do
-		local r = z * nx
-		for x = 2, nx - 3 do
-			local j = r + x + 1
-			local w = LLV2[j]
-			if w then
-				local ok = true
-				for dz = -2, 2 do
-					for dx = -2, 2 do
-						if LLV2[j + dz * nx + dx] ~= w then ok = false end
-					end
-				end
-				if ok then LLV[j] = w; any = true end
-			end
-		end
-	end
-	if not any then return end
-	-- lake level carried out over the band (and over the rest of the lake)
-	for _ = 1, SHORE_BAND + 2 do
-		for j = 1, n do LLV2[j] = LLV[j] end
-		for z = 1, nz - 2 do
-			local r = z * nx
-			for x = 1, nx - 2 do
-				local j = r + x + 1
-				if not LLV2[j] then
-					local v = LLV2[j - 1] or LLV2[j + 1] or LLV2[j - nx] or LLV2[j + nx]
-					if v then LLV[j] = v end
-				end
-			end
-		end
-	end
-	-- distance to the shore (chamfer, both sides) and other water nearby
-	for j = 1, n do
-		local L = LLV[j]
-		local w = floor(WS[j])
-		local wet = w > H[j]
-		SDS[j] = 1e9
-		OTH[j] = wet and (not L or w ~= L or RD[j] <= 1.5)
-		SHH[j] = H[j]
-		SWS[j] = WS[j]
-		SMOD[j] = false
-	end
-	for z = 1, nz - 2 do
-		local r = z * nx
-		for x = 1, nx - 2 do
-			local j = r + x + 1
-			local L = LLV[j]
-			if L then
-				local lk = floor(WS[j]) == L and H[j] < L
-				for _, k in ipairs({j - 1, j + 1, j - nx, j + nx}) do
-					local lk2 = LLV[k] == L and floor(WS[k]) == L and H[k] < L
-					if lk2 ~= lk then SDS[j] = 0 end
-				end
-			end
-		end
-	end
-	for _ = 1, 2 do
-		for z = 1, nz - 1 do
-			local r = z * nx
-			for x = 1, nx - 2 do
-				local j = r + x + 1
-				local v = SDS[j]
-				local c = SDS[j - nx] + 1; if c < v then v = c end
-				c = SDS[j - 1] + 1; if c < v then v = c end
-				c = SDS[j - nx - 1] + 1.414; if c < v then v = c end
-				c = SDS[j - nx + 1] + 1.414; if c < v then v = c end
-				SDS[j] = v
-			end
-		end
-		for z = nz - 2, 0, -1 do
-			local r = z * nx
-			for x = nx - 2, 1, -1 do
-				local j = r + x + 1
-				local v = SDS[j]
-				local c = SDS[j + nx] + 1; if c < v then v = c end
-				c = SDS[j + 1] + 1; if c < v then v = c end
-				c = SDS[j + nx + 1] + 1.414; if c < v then v = c end
-				c = SDS[j + nx - 1] + 1.414; if c < v then v = c end
-				SDS[j] = v
-			end
-		end
-	end
-	-- distance to other water (streams, ponds at other levels)
-	for j = 1, n do OTH2[j] = OTH[j] and 0 or 1e9 end
-	for _ = 1, 2 do
-		for z = 1, nz - 1 do
-			local r = z * nx
-			for x = 1, nx - 2 do
-				local j = r + x + 1
-				local v = OTH2[j]
-				local c = OTH2[j - nx] + 1; if c < v then v = c end
-				c = OTH2[j - 1] + 1; if c < v then v = c end
-				c = OTH2[j - nx - 1] + 1.414; if c < v then v = c end
-				c = OTH2[j - nx + 1] + 1.414; if c < v then v = c end
-				OTH2[j] = v
-			end
-		end
-		for z = nz - 2, 0, -1 do
-			local r = z * nx
-			for x = nx - 2, 1, -1 do
-				local j = r + x + 1
-				local v = OTH2[j]
-				local c = OTH2[j + nx] + 1; if c < v then v = c end
-				c = OTH2[j + 1] + 1; if c < v then v = c end
-				c = OTH2[j + nx + 1] + 1.414; if c < v then v = c end
-				c = OTH2[j + nx - 1] + 1.414; if c < v then v = c end
-				OTH2[j] = v
-			end
-		end
-	end
-	local key = nx * 65536 + nz
-	local sm = shore_maps[key]
-	if not sm then
-		local size = {x = nx, y = nz, z = 1}
-		local function np(seed, spread, oct, pers)
-			return ValueNoiseMap({offset = 0, scale = 1, spread = {x = spread, y = spread, z = spread},
-				seed = seed + G.seed_offset, octaves = oct, persistence = pers,
-				lacunarity = 2}, size)
-		end
-		sm = {np(7313, 90, 2, 0.4), np(7314, 90, 2, 0.4), np(7311, 60, 3, 0.55),
-			ValueNoiseMap({offset = 0.6, scale = 0.5, spread = {x = 300, y = 300, z = 300},
-				seed = 7312 + G.seed_offset, octaves = 1, persistence = 0.5,
-				lacunarity = 2}, size)}
-		shore_maps[key] = sm
-	end
-	local p0 = {x = x0, y = z0}
-	sm[1]:get_2d_map_flat(p0, SHX)
-	sm[2]:get_2d_map_flat(p0, SHZ)
-	sm[3]:get_2d_map_flat(p0, SHN)
-	sm[4]:get_2d_map_flat(p0, SHN2)
-	for z = 0, nz - 1 do
-		local r = z * nx
-		for x = 0, nx - 1 do
-			local j = r + x + 1
-			local L = LLV[j]
-			-- (not on ground below the lake level that is not lake: that is
-			-- land beyond the lake's outlet, lower than the lake)
-			if L and OTH2[j] > 3 and not (SHH[j] < L and floor(SWS[j]) ~= L) then
-				-- fades out away from the shore and towards other water
-				local wgt = (1 - smoothstep(SHORE_BAND * 0.45, SHORE_BAND, SDS[j]))
-					* smoothstep(3, 16, OTH2[j])
-				if wgt > 0 then
-					-- shore roughness, by area
-					local a = SHN2[j]
-					if a < 0.3 then a = 0.3 elseif a > 1.1 then a = 1.1 end
-					-- sideways warp: sample the original ground
-					local dx = SHX[j] * SHORE_WARP * 2.2 * a * wgt
-					local dz = SHZ[j] * SHORE_WARP * 2.2 * a * wgt
-					local sx, sz = x + dx, z + dz
-					if sx < 0 then sx = 0 elseif sx > nx - 1.001 then sx = nx - 1.001 end
-					if sz < 0 then sz = 0 elseif sz > nz - 1.001 then sz = nz - 1.001 end
-					local ix, iz = floor(sx), floor(sz)
-					local fx, fz = sx - ix, sz - iz
-					local k = iz * nx + ix + 1
-					local h = (SHH[k] * (1 - fx) + SHH[k + 1] * fx) * (1 - fz)
-						+ (SHH[k + nx] * (1 - fx) + SHH[k + nx + 1] * fx) * fz
-					-- a little up and down roughness at the waterline
-					local t = h - L
-					if t < 0 then t = -t end
-					h = h + 5 * a * SHN[j] * wgt * (1 - smoothstep(2, 10, t))
-					local nh = floor(h + 0.5)
-					H[j] = nh
-					if nh < L then WS[j] = L else WS[j] = nh end
-					SMOD[j] = true
-				end
-			end
-		end
-	end
-	-- The lake must stay held in: a warped column holding lake water next
-	-- to lower dry ground would spill (a lake surface hanging over the
-	-- slope below its outlet). Such columns get their original ground and
-	-- water back, repeated until nothing spills; at worst the shore keeps
-	-- its unwarped shape.
-	for _ = 1, 2 * SHORE_BAND + 8 do
-		local changed = false
-		for z = 1, nz - 2 do
-			local r = z * nx
-			for x = 1, nx - 2 do
-				local j = r + x + 1
-				local L = LLV[j]
-				if SMOD[j] and floor(WS[j]) == L and H[j] < L then
-					for _, k in ipairs({j - 1, j + 1, j - nx, j + nx}) do
-						if H[k] < L and floor(WS[k]) < L then
-							H[j], WS[j], SMOD[j] = SHH[j], SWS[j], false
-							changed = true
-							break
-						end
-					end
-				end
-			end
-		end
-		if not changed then break end
-	end
-end
-
-
 -- Streams always drain: water that would pool with no lower way out (a
 -- confluence where a tributary's level lies across the main channel, a
 -- bump left by rounding) is let out by lowering the water that blocks it,
@@ -1475,6 +1270,13 @@ local function water_distance(nx, nz, H, WS, sea)
 			end
 		end
 	end
+end
+-- Distance (chamfer, in columns) from each column of an nx x nz area to
+-- the nearest water; with sea given, ground below it counts as water too.
+-- Returns the array (reused).
+function G.water_distance(nx, nz, H, WS, sea)
+	water_distance(nx, nz, H, WS, sea)
+	return CDW
 end
 
 local SCJ, SCF, SLB, SLB2 = {}, {}, {}, {}
@@ -2130,36 +1932,48 @@ end
 -- Expanded work area (RELAX more on each side) and its arrays.
 local EH, EWS, EGEO, ELAVA, ERD, ERW, ECD, CSRC = {}, {}, {}, {}, {}, {}, {}, {}
 
--- Stream passes: fn(ctx) runs in the column generation once the streams
--- are settled (relaxed, contained) and before stagnant water is drained.
+-- Stream passes: fn(ctx) runs in the column generation at a stage:
+--   shores   once the streams are joined, before the volcanoes are shaped
+--            (geoform_lakeshores)
+--   streams  (the default) once the streams are settled (relaxed,
+--            contained), before stagnant water is drained (geoform_lava)
+--   relief   after the streams are drained, before mesas, atolls and the
+--            height limits (geoform_crags)
 -- ctx (reused): x0, z0, nx, nz, x1, z1 (the work area, wider than the
--- requested one), and per work-area column (index 1 .. nx*nz, x fastest)
--- H (ground), WS (water level; -1e9 for none), LAVA (lava level, or false),
--- GEO (flags); volcanoes (active volcanoes, see G.volcanoes). A pass may
--- change H, WS and LAVA.
-G.stream_passes = {}
-function G.add_stream_pass(fn)
-	G.stream_passes[#G.stream_passes + 1] = fn
+-- requested one), sea, and per work-area column (index 1 .. nx*nz, x
+-- fastest) H (ground), WS (water level; -1e9 for none), LAVA (lava level,
+-- or false), GEO (flags), RD (distance to the nearest river channel), INL
+-- (true: ground below sea level the sea does not reach); volcanoes
+-- (active volcanoes, see G.volcanoes; not yet shaped at "shores"). A pass
+-- may change H, WS and LAVA.
+G.stream_passes = {shores = {}, streams = {}, relief = {}}
+function G.add_stream_pass(fn, stage)
+	local list = G.stream_passes[stage or "streams"] or error("unknown stream pass stage " .. tostring(stage))
+	list[#list + 1] = fn
 end
-local SPCTX = {H = EH, WS = EWS, LAVA = ELAVA, GEO = EGEO}
+local SPCTX = {H = EH, WS = EWS, LAVA = ELAVA, GEO = EGEO, RD = ERD, INL = INL}
+local function stream_passes(stage, ex0, ez0, enx, enz, sea, vols)
+	local sps = G.stream_passes[stage]
+	if not sps[1] then return end
+	local ctx = SPCTX
+	ctx.x0, ctx.z0, ctx.nx, ctx.nz = ex0, ez0, enx, enz
+	ctx.x1, ctx.z1, ctx.sea, ctx.volcanoes = ex0 + enx - 1, ez0 + enz - 1, sea, vols
+	for i = 1, #sps do sps[i](ctx) end
+end
 
 ----------------------------------------------------------------------------
--- Crags: jagged summits on high ground. Ridged noise (1 - |n|, sharpened)
--- is added on top of the columns: knife-edge aretes ~90 nodes apart, and
--- spires ~30 apart standing mostly on those crests. A slow regional noise
--- decides which ranges are jagged, so others stay rounded or flat-topped.
--- Crags fade out towards rivers, dry stream beds, lakes and volcano cones,
--- and they only ever raise dry ground (so no water can spill out).
--- Then the height limits: summits level off smoothly below max_height
--- (from 80 below it, so crag tops are compressed, not cut flat),
--- and nothing goes below -max_depth.
+----------------------------------------------------------------------------
+-- Height limits: summits level off smoothly below max_height (from 80
+-- below it, so crag tops are compressed, not cut flat), and nothing goes
+-- below -max_depth.
 ----------------------------------------------------------------------------
 
-local CRAGS = S.crags or 0
 local MAXH, MAXD = S.max_height or 0, S.max_depth or 0
-local CR_AMP = 70 * S.vscale * CRAGS     -- tallest crag, nodes
-local CR_LO, CR_HI = 170 * S.vscale, 400 * S.vscale -- fade in over this height above sea
 local band = bit.band
+
+-- Value noise sampled in coordinates rotated by ang (bilinear, from a map
+-- over the rotated box), so the lattice does not show as a square pattern
+-- along the world axes. out[j] for each column of the area.
 
 local rotated_noise
 do
@@ -2201,81 +2015,7 @@ function rotated_noise(np, ang, x0, z0, nx, nz, out)
 end
 end
 
--- Crag potential at column j of an area starting at ex0, ez0 (nx wide),
--- interpolated between grid points.
-local function crag_at(ex0, ez0, nx, j)
-	local x = ex0 + (j - 1) % nx
-	local z = ez0 + floor((j - 1) / nx)
-	local fx = (x + map_offset.x) / blocksize
-	local fz = (z + map_offset.z) / blocksize
-	local ix, iz = floor(fx), floor(fz)
-	if ix < 0 or iz < 0 or ix >= X - 1 or iz >= Z - 1 then return 0 end
-	fx, fz = fx - ix, fz - iz
-	local i0 = iz * X + ix + 1
-	local a = ccrag[i0] + (ccrag[i0 + 1] - ccrag[i0]) * fx
-	local b = ccrag[i0 + X] + (ccrag[i0 + X + 1] - ccrag[i0 + X]) * fx
-	return (a + (b - a) * fz) * (1 / 255)
-end
-
-
-local crags
-do
-local crag_maps = {}
-local CRJ, CRA, CRS = {}, {}, {}
-function crags(ex0, ez0, nx, nz, H, WS, RD, GEO, sea)
-	local n = nx * nz
-	local hm = -1e9
-	for j = 1, n do if H[j] > hm then hm = H[j] end end
-	if hm < sea + CR_LO then return end
-	-- The two ridged layers are sampled in rotated coordinates (bilinear,
-	-- from a map over the rotated box), so the value noise lattice does
-	-- not show as a square pattern along the world axes.
-	local cm = crag_maps[1]
-	if not cm then
-		local function np(seed, spread, oct, pers)
-			return {offset = 0, scale = 1, seed = seed,
-				spread = {x = spread, y = spread, z = spread}, octaves = oct,
-				persistence = pers, lacunarity = 2, flags = "eased"}
-		end
-		-- seeded per world (ValueNoiseMap does not add the world seed)
-		local so = G.seed_offset
-		cm = {np(so + 7101, 1800, 2, 0.5), np(so + 7102, 90, 3, 0.45), np(so + 7103, 28, 2, 0.4)}
-		crag_maps[1] = cm
-	end
-	local key = nx * 65536 + nz
-	local jm = crag_maps[key]
-	if not jm then
-		jm = ValueNoiseMap(cm[1], {x = nx, y = nz, z = 1})
-		crag_maps[key] = jm
-	end
-	jm:get_2d_map_flat({x = ex0, y = ez0}, CRJ)
-	rotated_noise(cm[2], 0.47, ex0, ez0, nx, nz, CRA)
-	rotated_noise(cm[3], 1.09, ex0, ez0, nx, nz, CRS)
-	water_distance(nx, nz, H, WS)
-	for j = 1, n do
-		local h = H[j]
-		local e = smoothstep(CR_LO, CR_HI, h - sea)
-		if e > 0 and CDW[j] > 3 and band(GEO[j], G.GEO_CONE) == 0 then
-			local jag
-			if ccrag then
-				-- tectonic: young, glacier-carved ranges (from the grid),
-				-- varied a little by the regional noise
-				jag = crag_at(ex0, ez0, nx, j) * (0.75 + 0.25 * smoothstep(-0.4, 0.4, CRJ[j]))
-			else
-				jag = smoothstep(-0.2, 0.3, CRJ[j])
-			end
-			local w = e * jag * smoothstep(3, 18, min(CDW[j], RD[j]))
-			if w > 0 then
-				local a = 1 - abs(CRA[j]); if a < 0 then a = 0 end
-				local s = 1 - abs(CRS[j]); if s < 0 then s = 0 end
-				a = a * a * a
-				local v = 0.75 * a + 0.45 * s * s * s * s * (0.35 + 0.65 * a)
-				H[j] = h + floor(CR_AMP * w * v + 0.5)
-			end
-		end
-	end
-end
-end
+G.rotated_noise = rotated_noise
 
 ----------------------------------------------------------------------------
 -- Mesas and buttes in hot deserts. A slow mask noise picks out patches of
@@ -2618,7 +2358,8 @@ function G.generate_columns(x0, z0, nx, nz, H, WS, MM, nowater)
 	end
 	for j = 1, enx * enz do INL[j] = band(EGEO[j], 128) ~= 0 end
 	join_streams(enx, enz, EH, EWS, ERD)
-	if LAKE_SHORES then lake_shores(ex0, ez0, enx, enz, EH, EWS, ERD, sea) end
+	-- (geoform_lakeshores)
+	stream_passes("shores", ex0, ez0, enx, enz, sea, nil)
 
 	-- Active volcanoes
 	local vols = volcanoes()
@@ -2663,16 +2404,11 @@ function G.generate_columns(x0, z0, nx, nz, H, WS, MM, nowater)
 	end
 	contain_water(enx, enz, EH, EWS, sea, ERD)
 	relax_streams(ex0, ez0, enx, enz, EH, EWS, ERD, ECD, sea)
-	-- feature mods' stream passes (geoform_lava)
-	local sps = G.stream_passes
-	if sps[1] then
-		local ctx = SPCTX
-		ctx.x0, ctx.z0, ctx.nx, ctx.nz, ctx.x1, ctx.z1 = ex0, ez0, enx, enz, x1, z1
-		ctx.volcanoes = vols
-		for i = 1, #sps do sps[i](ctx) end
-	end
+	-- (geoform_lava)
+	stream_passes("streams", ex0, ez0, enx, enz, sea, vols)
 	drain_streams(enx, enz, EH, EWS, ERD, sea)
-	if CR_AMP > 0 then crags(ex0, ez0, enx, enz, EH, EWS, ERD, EGEO, sea) end
+	-- (geoform_crags)
+	stream_passes("relief", ex0, ez0, enx, enz, sea, vols)
 	if S.mesas then
 		for j = 1, en do MESA.RISE[j] = 0 end
 		MESA.shape(ex0, ez0, enx, enz, EH, EWS, ERD, EGEO, sea)
