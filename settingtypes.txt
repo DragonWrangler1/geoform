@@ -306,6 +306,15 @@ geoform_biome_control (Biome control) bool true
 # tundra_highland, Ethereal's mountain) start at their game height times
 # this.
 geoform_biome_highland_scale (Highland biome scale) float 3 1 10
+
+# Minetest Game only: replace the game's biomes with geoform's own set,
+# one or two biomes for each real-world climate zone (ice sheet, tundra,
+# polar desert, snowy taiga, boreal forest, temperate desert, dry steppe,
+# prairie, shrubland, deciduous, mixed and coniferous forest, desert, sand
+# desert, savanna, tropical dry forest, rainforest), each with its shore
+# and sea floor. Not used when another mod adds biomes. Set it before the
+# world is first started.
+geoform_biome_palette (Geoform biome palette) bool false
 # Bedrock that follows the plate history: flat beds with coal seams in
 # sedimentary basins, folded beds in young mountain belts, steep
 # slabs in old worn-down belts, tilted fault blocks in rifts, and ore veins

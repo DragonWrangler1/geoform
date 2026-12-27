@@ -525,6 +525,41 @@ flat lowland) are only placed on flat ground, and a sunken one only where
 the ground closes it in on all four sides, so they cannot spill down a
 slope.
 
+### Biome palette (Minetest Game)
+
+With `geoform_biome_palette` on, a Minetest Game world uses geoform's own
+biome set instead of the game's: one or two land biomes for each
+real-world climate zone, all built from Minetest Game's nodes, trees and
+plants.
+
+| Zone | Biome | Ground and plants |
+|---|---|---|
+| Ice | ice sheet | snow and ice, frozen sea |
+| Tundra | tundra | permafrost, moss, snow patches, blueberries |
+| Polar desert | polar desert | gravel and stony permafrost, snow patches |
+| Taiga | snowy taiga, boreal forest | snow under pines; pine and aspen on litter, ferns |
+| Temperate desert | temperate desert | silver sand, dry shrubs |
+| Steppe | dry steppe, prairie | dry grass and bare dirt; tall grass and flowers |
+| Shrubland | shrubland | bushes, acacia bushes, dry grass |
+| Temperate forest and rainforest | deciduous, mixed and coniferous forest | apple and aspen; aspen and pine; pine and ferns, from warm to cool and wet |
+| Hot desert | desert, sand desert | desert sand and cacti; sand over sandstone |
+| Savanna | savanna | acacia, dry grass, wild cotton |
+| Tropical dry forest | tropical dry forest | jungle and acacia trees in grass |
+| Rainforest | rainforest | jungle trees, emergent trees, jungle grass |
+
+Each has its shore (gravel, dunes with marram grass, sand, papyrus on dry
+dirt, or swamp with papyrus and jungle trees in the shallows) and sea floor
+(frozen, gravel, sand with kelp, or coral in warm seas). The climate points
+are the centres of the zones on a test planet; there 90% of the land gets a
+biome of the right zone. The biomes are named `geoform:<name>`, so the
+world's `geoform_biomes.conf` can move them like any other.
+
+The palette replaces the game's biomes and the decorations tied to them.
+Decorations of other mods stay, and flowers, mushrooms, water lilies,
+butterflies, fireflies and wild cotton come back in the palette's biomes
+when their mods are loaded. It is not used when a mod adds biomes of its
+own (Ethereal), and it only changes chunks generated after it is turned on.
+
 ## Waterfall mist and sound
 
 Wherever the mapgen makes water fall four nodes or more (waterfalls at
