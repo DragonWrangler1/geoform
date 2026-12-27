@@ -528,8 +528,8 @@ local function show_map(player)
 	add("button[6.4,11.95;2.4,0.8;me;Centre on me]")
 	if plates_ready then
 		add(("button[8.9,11.95;1.7,0.8;plates;%s]"):format(view.plates and "Hide plates" or "Plates"))
-		add("tooltip[plates;Tectonic plates: boundaries where they converge (red), pull apart "
-			.. "(yellow) or slide past each other (white); arrows show how each plate moves]")
+		add(("tooltip[plates;%s]"):format(esc("Tectonic plates: boundaries where they converge (red), "
+			.. "pull apart (yellow) or slide past each other (white); arrows show how each plate moves")))
 	end
 	add("button_exit[10.7,11.95;1.1,0.8;close;Close]")
 	-- the planet, and where it is in the plate cycle
