@@ -37,7 +37,7 @@ geoform.register_pregen_step("crag_map", "maps", function(ctx)
 end)
 
 local make = dofile(modpath .. "/crags.lua")
-geoform.register_stream_pass(function(G) return make(G, amount) end, "relief")
+geoform.register_stream_pass(function(G) return make(G, amount) end, "relief", 10)
 core.ipc_set("geoform_crags:modpath", modpath)
 core.ipc_set("geoform_crags:amount", amount)
 core.register_mapgen_script(modpath .. "/mapgen.lua")

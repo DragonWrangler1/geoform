@@ -1,4 +1,4 @@
--- geoform/geology.lua
+-- geoform_geology/geology.lua
 -- Bedrock from the plate history (runs in the mapgen threads).
 --
 -- Pregeneration stores a rock province per grid cell (the 'rock' map, see

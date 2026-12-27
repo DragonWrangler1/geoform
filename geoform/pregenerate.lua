@@ -457,46 +457,8 @@ local function pregenerate()
 	-- Grid maps from feature mods (geoform_crags: where the mountains are
 	-- young and glacier-carved).
 	geoform.run_pregen_steps("maps", {model = model, maps = maps, pack = pack, geo = tec.geo,
-		heat = heat0, chill = chill, active = active, intra = intra, settings = S, conf = CONF,
-		log = log, X = X, Y = Y}, features)
-	-- Rock provinces for the bedrock layers and ore veins (geology.lua):
-	-- low 3 bits the province, high 5 bits its strength (0..31).
-	if S.geology then
-		local band = bit.band
-		local RS = S.relief_scale * S.vscale
-		local tgeo, cont, mdem = tec.geo, tec.cont, model.dem
-		local sea = S.sea_level
-		local rock, count = {}, {[0] = 0, 0, 0, 0, 0, 0, 0}
-		for i = 1, N do
-			local g = tgeo[i]
-			local young = (active[i] + 0.5 * intra[i]) / RS
-			local worn = (old[i] + relict[i]) / RS
-			local p, s = 0, 0
-			local land = cont[i] > 0.5
-			if not land and mdem[i] < sea then
-				-- oceanic crust (ridges and island arcs included)
-				p = 6
-			elseif band(g, 4) ~= 0 then
-				p, s = 4, 0.7 -- rift
-			elseif band(g, 1) ~= 0 then
-				p, s = 5, 0.6 -- volcanic province (and volcanic islands)
-			elseif young > 50 then
-				p, s = 2, smoothstep(50, 400, young) -- young mountain belt
-			elseif worn > 30 or relict_m[i] > 0.4 then
-				p, s = 3, math.max(smoothstep(30, 200, worn), relict_m[i]) -- old belt
-			elseif band(g, 128) ~= 0 then
-				p, s = 1, 1 -- closed basin
-			elseif plain[i] > 0.25 or mdem[i] - sea < 40 * S.vscale then
-				-- lowlands and plains: sedimentary basins
-				p, s = 1, math.max(plain[i], 0.3)
-			end
-			count[p] = count[p] + 1
-			rock[i] = p + 8 * math.floor(s * 31 + 0.5)
-		end
-		maps.rock = pack(rock, 1, false)
-		log(("rock provinces: craton %d, basin %d, young belt %d, old belt %d, rift %d, volcanic %d, oceanic %d")
-			:format(count[0], count[1], count[2], count[3], count[4], count[5], count[6]))
-	end
+		heat = heat0, chill = chill, active = active, intra = intra, terrain = tec,
+		settings = S, conf = CONF, log = log, X = X, Y = Y}, features)
 	if cp then
 		local heat, hum = cp.biome_maps(model.dem, model.rain, S.sea_level)
 		-- heat stored +50 (so -50..205), humidity 0..100

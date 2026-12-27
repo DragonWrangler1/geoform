@@ -73,6 +73,8 @@ enabled or disabled per world like any mod:
 | `geoform_atolls` | atolls on sunken volcanoes in warm seas (grid feature), with coral | `geoform_climate` |
 | `geoform_lava` | lava creeks on some active volcanoes | |
 | `geoform_crags` | jagged crags on young, glacier-carved ranges (crag map: grid feature) | |
+| `geoform_geology` | bedrock layers and ore veins that follow the plate history (rock provinces: grid feature) | |
+| `geoform_mesas` | mesas and buttes with banded cliffs in hot deserts | `geoform_climate` |
 | `geoform_lakeshores` | irregular lake shores with bays, points and islands | |
 | `geoform_waterfalls` | spray and a roar at the foot of waterfalls | |
 | `geoform_clouds` | a cloud base that suits the world's relief | |
@@ -104,12 +106,15 @@ finds the hooks in `geoform.mapgen`:
   chunk reaching the surface, after the ore veins and before the grass
   is coloured, with the chunk's node data, bounds and per-column ground
   height, water level and heat.
-- `geoform.mapgen.register_stream_pass(make, stage)`: `make(G)` returns
+- `geoform.mapgen.register_stream_pass(make, stage, order)`: `make(G)` returns
   `fn(ctx)`, run inside the world grid's column generation at a stage:
   `shores` (lake shores), `streams` (the default: lava creeks) or `relief`
-  (crags). Register the same `make` in the main environment with
-  `geoform.register_stream_pass(make, stage)`, so the server's copy of
-  the grid agrees. `G.cell_map(name, bytes, signed)` reads a map a
+  (crags, then mesas), or `base` (the columns as first interpolated:
+  mesas); `order` sorts the passes of a stage. Register the same `make`
+  in the main environment with `geoform.register_stream_pass(make,
+  stage, order)`, so the server's copy of the grid agrees.
+- `geoform.mapgen.register_bedrock(make)`: bedrock layers and ore veins
+  (geology); see `mapgen.lua` for what `make` returns. `G.cell_map(name, bytes, signed)` reads a map a
   pregeneration step added to the grid.
 - `geoform.mapgen.grid` is the world grid (`geoform/grid.lua`) and
   `geoform.mapgen.resolve(name)` a node's content id.
@@ -372,7 +377,7 @@ Geology reaches the blocks:
   gap and fills exactly the basin up to its shoreline. A crater with a
   broken rim stays dry.
 
-Bedrock and ores (`geology`):
+Bedrock and ores (`geoform_geology`):
 - Pregeneration gives every grid cell a rock province from the plate
   model: sedimentary basin (lowlands, plains and closed basins), young
   mountain belt, old worn-down belt, rift, volcanic province, oceanic
@@ -414,7 +419,7 @@ Glacial valleys (the `geoform_glaciers` mod, a grid feature):
   ridge bowed across its valley (often damming a lake), strewn with
   erratic boulders of stone and mossy cobble.
 
-Mesas and buttes (`mesas`):
+Mesas and buttes (`geoform_mesas`):
 - Hot deserts (the game's desert stone biome; Minetest Game's `desert`)
   get mesa country: flat-topped mesas up to about 70 nodes tall, lone
   buttes standing in front of them, and broad flats between. Only ground
@@ -422,7 +427,7 @@ Mesas and buttes (`mesas`):
   altitude chill of the ground before the mesa rose), so other biomes
   are left exactly as they were.
 - The rock is in flat, horizontal beds: hard caprock beds of desert stone
-  between thicker, softer beds of desert sandstone (with `geology`). The
+  between thicker, softer beds of desert sandstone (with `geoform_geology`). The
   mesa sides climb in ledges that follow the beds: a cliff where a
   caprock bed stands, a steeper slope through the softer rock, and a
   bench on top of each caprock, so the bands show in every cliff and the

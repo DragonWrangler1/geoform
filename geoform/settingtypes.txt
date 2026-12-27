@@ -51,13 +51,6 @@ geoform_coastal_river_min (Smallest river reaching the sea, m2) float 40000 0 10
 # mountains in cold regions are lower and in warm regions taller.
 geoform_glacial_erosion (Glacial erosion) bool true
 
-# Mesas and buttes in hot deserts: flat-topped plateaus and smaller
-# towers up to about 70 nodes tall, with broad flats between them. Their
-# sides climb in ledges, cliffs of hard caprock above slopes of softer
-# rock, and with geology on the beds show as horizontal bands of desert
-# stone and desert sandstone. Needs a game with a desert stone biome.
-#
-geoform_mesas (Desert mesas and buttes) bool true
 # Landslides: no slope stays steeper than the rock allows (50 degrees at
 # grid scale); the excess slides away.
 geoform_landslides (Landslides) bool true
@@ -169,18 +162,3 @@ geoform_alpine_chill (Mountain lapse rate) float 0.24 0.0 1.0
 # this.
 geoform_biome_highland_scale (Highland biome scale) float 3 1 10
 
-# Bedrock that follows the plate history: flat beds with coal seams in
-# sedimentary basins, folded beds in young mountain belts, steep
-# slabs in old worn-down belts, tilted fault blocks in rifts, and ore veins
-# that suit each (iron, copper and tin in young belts; gold, mese and
-# diamond come closer to the surface in old belts). Uses the rocks and ores
-# the game has; sandstone and desert rock only under their own biomes.
-#
-geoform_geology (Bedrock and ores from the plate history) bool true
-# With geology, the share of the game's own scattered ores of the kinds the
-# province veins place (coal, iron, copper, tin, gold, mese, diamond) that
-# is kept. Lower values leave more of the ore to the veins, so it follows
-# the rock: coal in basins, metals in mountain belts, gold and diamonds in
-# old worn-down belts. 1 keeps all of them. Set before the world is first
-# started.
-geoform_scattered_ore_share (Share of the game's scattered ores kept) float 0.25 0 1

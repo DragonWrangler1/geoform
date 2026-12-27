@@ -1,0 +1,7 @@
+# The share of the game's own scattered ores of the kinds the province
+# veins place (coal, iron, copper, tin, gold, mese, diamond) that is kept.
+# Lower values leave more of the ore to the veins, so it follows the rock:
+# coal in basins, metals in mountain belts, gold and diamonds in old
+# worn-down belts. 1 keeps all of them. Set before the world is first
+# started.
+geoform_scattered_ore_share (Share of the game's scattered ores kept) float 0.25 0 1

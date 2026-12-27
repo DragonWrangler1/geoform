@@ -101,13 +101,6 @@ local S = {
 	-- some active volcanoes have lava running down their creek beds
 	-- the highest summits are always snow, ice or bare rock
 	alpine_snow = setting("alpine_snow", true),
-	-- bedrock layers and ore veins that follow the plate history
-	geology = setting("geology", true),
-	-- with geology, the share of the game's own scattered metal ores (and
-	-- coal) that is kept, so the province veins decide where ore is
-	scattered_ore_share = setting("scattered_ore_share", 0.25),
-	-- flat-topped mesas and buttes with banded cliffs in hot deserts
-	mesas = setting("mesas", true),
 	-- slot canyons that wind, pinch and widen, with undercut walls
 	winding_slots = setting("winding_slots", true),
 	-- (geoform sets the height range of every biome, so game limits made
@@ -412,21 +405,22 @@ function geoform.register_climate_model(model)
 	geoform.climate_model = model
 end
 
--- Stream passes (geoform_lava, geoform_crags, geoform_lakeshores):
+-- Stream passes (geoform_lava, geoform_crags, geoform_lakeshores,
+-- geoform_mesas):
 -- make(G) is called with each loaded copy of the world grid (here, and in
 -- every mapgen thread through geoform.mapgen.register_stream_pass) and
--- returns fn(ctx), run in the grid's column generation at the given stage
--- (see grid.lua, G.add_stream_pass).
+-- returns fn(ctx), run in the grid's column generation at the given stage,
+-- by order within it (see grid.lua, G.add_stream_pass).
 local STREAM_PASSES = {}
 local G
-function geoform.register_stream_pass(make, stage)
-	STREAM_PASSES[#STREAM_PASSES + 1] = {make = make, stage = stage}
-	if G then G.add_stream_pass(make(G), stage) end
+function geoform.register_stream_pass(make, stage, order)
+	STREAM_PASSES[#STREAM_PASSES + 1] = {make = make, stage = stage, order = order}
+	if G then G.add_stream_pass(make(G), stage, order) end
 end
 local function load_G()
 	if not G then
 		G = dofile(modpath .. "/grid.lua")
-		for _, p in ipairs(STREAM_PASSES) do G.add_stream_pass(p.make(G), p.stage) end
+		for _, p in ipairs(STREAM_PASSES) do G.add_stream_pass(p.make(G), p.stage, p.order) end
 	end
 	return G
 end
@@ -697,38 +691,3 @@ end)
 
 dofile(modpath .. "/giants.lua")
 
--- With geology, ore follows the rock provinces: the game's own scattered
--- ores of the kinds the province veins place (coal and the metals) are
--- thinned to scattered_ore_share, so a few are found anywhere but the
--- rich ground is where the veins are.
-local VEIN_ORES = {}
-for _, n in ipairs({"coal", "iron", "copper", "tin", "gold", "mese", "diamond"}) do
-	VEIN_ORES["default:stone_with_" .. n] = true
-	VEIN_ORES["mcl_core:stone_with_" .. n] = true
-end
-VEIN_ORES["mcl_copper:stone_with_copper"] = true
-VEIN_ORES["mcl_core:stone_with_redstone"] = true
-VEIN_ORES["mcl_core:stone_with_lapis"] = true
-core.register_on_mods_loaded(function()
-	local share = S.scattered_ore_share
-	if not S.geology or share >= 1 then return end
-	local ores, n, keys = {}, 0, {}
-	-- (in registration order: where ores overlap, the later one wins)
-	for k in pairs(core.registered_ores) do keys[#keys + 1] = {key = k} end
-	geoform.sort_registered(keys, "ore")
-	for _, e in ipairs(keys) do
-		local d = table.copy(core.registered_ores[e.key])
-		if VEIN_ORES[d.ore] and (d.ore_type == "scatter" or d.ore_type == "blob")
-				and d.clust_scarcity then
-			if share <= 0 then d = nil
-			else d.clust_scarcity = math.floor(d.clust_scarcity / share) end
-			n = n + 1
-		end
-		if d then ores[#ores + 1] = d end
-	end
-	if n == 0 then return end
-	core.clear_registered_ores()
-	for _, d in ipairs(ores) do core.register_ore(d) end
-	core.log("action", ("[geoform] Province ores: %d of the game's scattered ores thinned to %d%%")
-		:format(n, math.floor(share * 100 + 0.5)))
-end)

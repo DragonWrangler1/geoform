@@ -543,6 +543,7 @@ end
 -- Hooks for feature mods. Their mapgen scripts are loaded after this one
 -- (they depend on geoform) and register here.
 local tree_choice
+local BEDROCK = {} -- .make: the bedrock provider (geoform_geology)
 do
 	local TREE_HOOKS = {}
 	geoform = rawget(_G, "geoform") or {}
@@ -604,8 +605,18 @@ do
 		-- at a stage (see G.add_stream_pass); register it in the main environment too,
 		-- with geoform.register_stream_pass, so the server's copy of the grid
 		-- agrees.
-		register_stream_pass = function(make, stage)
-			T.add_stream_pass(make(T), stage)
+		register_stream_pass = function(make, stage, order)
+			T.add_stream_pass(make(T), stage, order)
+		end,
+		-- Bedrock layers and ore veins (geoform_geology). make(T, resolve,
+		-- c_stone, c_volcanic, seedf, B_stone, B_top, B_fill) is called on
+		-- the first chunk and returns nil or an object with PAL[biome][prov]
+		-- and PLEN (bed palettes per rock province), MPAL and MPLEN (per
+		-- biome, mesa beds), prepare(x0, z0, nx, nz, PROV, OFF) (per chunk
+		-- column: province key and bed offset) and veins(data, emin,
+		-- ystride, zstride, minp, maxp, ytop).
+		register_bedrock = function(make)
+			BEDROCK.make = make
 		end,
 	}
 
@@ -642,43 +653,6 @@ local FEAT = dofile(modpath .. "/mapgen_features.lua")({
 	H = H, WS = WS, GEO = GEO, BD = BD, SEA = SEA, NOWATER = NOWATER,
 })
 
--- Bedrock layers and ore veins from the plate history (nil in worlds
--- without rock provinces).
-local GEOL = MSET.geology and dofile(modpath .. "/geology.lua").new(T, resolve, c_stone,
-	c_volcanic, SEEDF, B_stone, B_top, B_fill) or nil
--- per chunk column: bedrock palette key and bed offset
--- Beds of the mesa biome: its filler in the hard caprock beds, and the
--- rocks of its own stratum ores (Ethereal's brown, grey and red clay) in
--- turn in the soft beds between.
-if GEOL and T.MESA_B and T.MESA_BEDS then
-	local mb, bands = T.MESA_B, {}
-	local name
-	for n in pairs(core.registered_biomes) do
-		if core.get_biome_id(n) == B_id[mb] then name = n end
-	end
-	for _, o in pairs(core.registered_ores) do
-		local bl = o.biomes
-		if type(bl) == "string" then bl = {bl} end
-		if o.ore_type == "stratum" and type(bl) == "table" then
-			for _, b in ipairs(bl) do
-				if b == name or b == B_id[mb] then
-					local c = resolve(o.ore)
-					if c then bands[#bands + 1] = c end
-				end
-			end
-		end
-	end
-	local p, k = {}, 0
-	for _, bed in ipairs(T.MESA_BEDS) do
-		local c = B_fill[mb]
-		if not bed[1] and #bands > 0 then
-			k = k + 1
-			c = bands[(k - 1) % #bands + 1]
-		end
-		for _ = 1, bed[2] do p[#p + 1] = c end
-	end
-	GEOL.MPAL[mb], GEOL.MPLEN[mb] = p, #p
-end
 local GPROV, GOFF = {}, {}
 local STONE1 = {c_stone}
 
@@ -939,7 +913,7 @@ local K = {
 	OH_R = OH_R, c_air = c_air, CAVE_D0 = CAVE_D0, CAVE_T = CAVE_T, CAVE_D1 = CAVE_D1, CAVE_DI = CAVE_DI,
 	TUNNEL_T = TUNNEL_T, TUN_D0 = TUN_D0, TUN_DI = TUN_DI, added = added, c_ignore = c_ignore, DECORATE = DECORATE,
 	DECOS = DECOS, DLIST = DLIST, deco_stamp = deco_stamp, deco_nbuf = deco_nbuf, rnd = rnd, p2q = p2q,
-	schem_q = schem_q, p2buf = p2buf, GEOL = GEOL, GPROV = GPROV, GOFF = GOFF, STONE1 = STONE1,
+	schem_q = schem_q, p2buf = p2buf, GPROV = GPROV, GOFF = GOFF, STONE1 = STONE1,
 	FEAT = FEAT, COLF = COLF, slot_undercut = slot_undercut, slot_open = slot_open,
 	c_sand = c_sand, TINT = TINT, TID = TID, near_water = near_water, DW = DW,
 	HEATC = HEATC, tree_choice = tree_choice,
@@ -949,6 +923,48 @@ local K = {
 	feature_passes = geoform.mapgen.feature_passes,
 	fctx = {top = TOP, water = WL, carved = CARVED, GEO = GEO, bd = BD},
 }
+
+-- Bedrock layers and ore veins (geoform_geology), built on the first chunk
+-- once every feature mod's mapgen script has registered (nil in worlds
+-- without rock provinces).
+local function build_bedrock()
+	BEDROCK.built = true
+	local GEOL = BEDROCK.make and BEDROCK.make(T, resolve, c_stone, c_volcanic, SEEDF,
+		B_stone, B_top, B_fill) or nil
+	-- Beds of the mesa biome: its filler in the hard caprock beds, and the
+	-- rocks of its own stratum ores (Ethereal's brown, grey and red clay) in
+	-- turn in the soft beds between.
+	if GEOL and T.MESA_B and T.MESA_BEDS then
+		local mb, bands = T.MESA_B, {}
+		local name
+		for n in pairs(core.registered_biomes) do
+			if core.get_biome_id(n) == B_id[mb] then name = n end
+		end
+		for _, o in pairs(core.registered_ores) do
+			local bl = o.biomes
+			if type(bl) == "string" then bl = {bl} end
+			if o.ore_type == "stratum" and type(bl) == "table" then
+				for _, b in ipairs(bl) do
+					if b == name or b == B_id[mb] then
+						local c = resolve(o.ore)
+						if c then bands[#bands + 1] = c end
+					end
+				end
+			end
+		end
+		local p, k = {}, 0
+		for _, bed in ipairs(T.MESA_BEDS) do
+			local c = B_fill[mb]
+			if not bed[1] and #bands > 0 then
+				k = k + 1
+				c = bands[(k - 1) % #bands + 1]
+			end
+			for _ = 1, bed[2] do p[#p + 1] = c end
+		end
+		GEOL.MPAL[mb], GEOL.MPLEN[mb] = p, #p
+	end
+	K.GEOL = GEOL
+end
 
 -- Sheet, puff and vein ores can reach past the chunk into the one-block
 -- shell around it, which belongs to the neighbouring chunks: whether such
@@ -1714,6 +1730,7 @@ local function generate(vm, minp, maxp)
 end
 
 core.register_on_generated(function(vm, minp, maxp)
+	if not BEDROCK.built then build_bedrock() end
 	if not PROFILE then
 		generate(vm, minp, maxp)
 		return
