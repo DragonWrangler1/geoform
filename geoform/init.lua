@@ -374,6 +374,8 @@ core.register_on_mods_loaded(function()
 		return
 	end
 	PAL.apply(S.sea_level)
+	-- feature mods (geoform_autumn) that need the palette check this
+	geoform.palette_applied = true
 	core.log("action", "[geoform] Biome palette: Minetest Game's biomes replaced")
 end)
 
@@ -545,6 +547,10 @@ local function schematic_variants(t, rep, key)
 	return list
 end
 
+-- (for feature mods that register copies of decorations' schematics)
+geoform.schematic_table = schematic_table
+geoform.schematic_variants = schematic_variants
+
 core.register_on_mods_loaded(function()
 	local handles, sizes = {}, {}
 	for key, def in pairs(core.registered_decorations) do
@@ -559,33 +565,6 @@ core.register_on_mods_loaded(function()
 	end
 	core.ipc_set("geoform:schematics", handles)
 	core.ipc_set("geoform:schematic_sizes", sizes)
-
-	-- Autumn copies (biome palette): each schematic with broadleaf leaves
-	-- that turn is registered again once per autumn colour.
-	local autumn = {}
-	if geoform.autumn then
-		for key, def in pairs(core.registered_decorations) do
-			local t = schematic_table(def)
-			if t then
-				local base
-				for _, n in ipairs(t.data) do
-					if geoform.autumn[n.name] then base = n.name break end
-				end
-				if base then
-					local list = {}
-					for _, variant in ipairs(geoform.autumn[base]) do
-						local rep = table.copy(def.replacements or {})
-						rep[base] = variant
-						for _, h in ipairs(schematic_variants(t, rep, key)) do
-							list[#list + 1] = h
-						end
-					end
-					autumn[tostring(key)] = list
-				end
-			end
-		end
-	end
-	core.ipc_set("geoform:autumn_schematics", autumn)
 end)
 
 -- Ores a game ties to biomes are placed everywhere under a Lua mapgen

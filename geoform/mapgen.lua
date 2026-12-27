@@ -271,7 +271,6 @@ local function compile_decorations()
 	if not DECORATE then return end
 	local handles = core.ipc_get("geoform:schematics") or {}
 	local ssizes = core.ipc_get("geoform:schematic_sizes") or {}
-	local saut = core.ipc_get("geoform:autumn_schematics") or {}
 	for k, v in pairs(core.ipc_get("geoform:treeline") or {}) do TREELINE[k] = v end
 	-- biome control: decoration height limits follow the biomes'
 	local RB, RBI, BIOC = core.ipc_get("geoform:biomes"), nil, nil
@@ -375,7 +374,7 @@ local function compile_decorations()
 				end
 				c.rotation = d.rotation or "0"
 				c.offset = d.place_offset_y or 0
-				c.autumn = saut[tostring(e.key)]
+				c.key = tostring(e.key)
 				c.krumm = d.name == "geoform:krummholz"
 				local f = {}
 				if flags.place_center_x then f[#f + 1] = "place_center_x" end
@@ -551,33 +550,46 @@ local function rnd(x, z, k)
 	return v - floor(v)
 end
 
--- Which schematic a tree decoration places at a column (biome palette):
--- false where it thins out towards the treeline, an autumn copy in cool
--- country, else true (one of its own variants).
-local function tree_choice(c, ci, x, z)
-	local heat = HEATC[ci]
-	if not heat then return true end
-	local tl = TREELINE
-	if tl.lo then
-		if c.krumm then
-			-- krummholz: only in the band at the treeline, thickest mid-band
-			local mid = (tl.klo + tl.khi) * 0.5
-			local f = 1 - math.abs(heat - mid) / ((tl.khi - tl.klo) * 0.5)
-			if f <= 0 or rnd(x, z, 63) > f then return false end
-		elseif c.sy and c.sy >= tl.tall then
-			local f = (heat - tl.lo) / (tl.hi - tl.lo)
-			if f < 1 and rnd(x, z, 64) > f then return false end
+-- Hooks for feature mods. Their mapgen scripts are loaded after this one
+-- (they depend on geoform) and register here.
+local tree_choice
+do
+	local TREE_HOOKS = {}
+	geoform = rawget(_G, "geoform") or {}
+	geoform.mapgen = {
+		-- rnd(a, b, k): 0..1, the same for the same arguments in every chunk
+		rnd = rnd,
+		-- fn(key, heat, x, z) is asked, in order, for each tree a decoration
+		-- places (with the biome palette): key is the decoration's key as a
+		-- string, heat the column's heat after the drop with altitude. It
+		-- returns a schematic handle to place instead, or nil.
+		register_tree_hook = function(fn) TREE_HOOKS[#TREE_HOOKS + 1] = fn end,
+	}
+
+	-- Which schematic a tree decoration places at a column (biome palette):
+	-- false where it thins out towards the treeline, else what the tree hooks
+	-- choose, else true (one of its own variants).
+	function tree_choice(c, ci, x, z)
+		local heat = HEATC[ci]
+		if not heat then return true end
+		local tl = TREELINE
+		if tl.lo then
+			if c.krumm then
+				-- krummholz: only in the band at the treeline, thickest mid-band
+				local mid = (tl.klo + tl.khi) * 0.5
+				local f = 1 - math.abs(heat - mid) / ((tl.khi - tl.klo) * 0.5)
+				if f <= 0 or rnd(x, z, 63) > f then return false end
+			elseif c.sy and c.sy >= tl.tall then
+				local f = (heat - tl.lo) / (tl.hi - tl.lo)
+				if f < 1 and rnd(x, z, 64) > f then return false end
+			end
 		end
-	end
-	local aut = c.autumn
-	if aut then
-		-- more trees turn the colder it is: none at heat 62, all at 42
-		local p = (62 - heat) / 20
-		if p > 0 and rnd(z, x, 65) < p then
-			return aut[1 + math.floor(rnd(x, z, 66) * #aut)]
+		for i = 1, #TREE_HOOKS do
+			local s = TREE_HOOKS[i](c.key, heat, x, z)
+			if s then return s end
 		end
+		return true
 	end
-	return true
 end
 
 -- Value noise, 0..1, on a lattice of `cell` nodes (patchy snow).

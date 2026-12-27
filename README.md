@@ -47,12 +47,34 @@ warmer climate.
 
 ## Installation
 
-Put this folder in your `mods` directory as `geoform`, enable it for a
-**new** world and choose the `singlenode` mapgen (the mod switches to it
-if needed). The first start pregenerates the world grid, which takes
+Put this folder in your `mods` directory as `geoform`, enable the
+`geoform` mod for a **new** world and choose the `singlenode` mapgen (the
+mod switches to it if needed). The first start pregenerates the world grid, which takes
 about 40 s and a few GB of memory for the full ±30,000-node world. It
 works with Minetest Game and other games that register biomes; no other
 mods are required.
+
+Geoform is a modpack. The `geoform` mod is the map generator itself; the
+other mods in the pack are optional features, each enabled or disabled
+per world like any mod:
+
+| Mod | Feature | Needs |
+|---|---|---|
+| `geoform_autumn` | autumn colours on broadleaf trees in cool country | the biome palette |
+
+Feature mods that only decorate the map can be enabled or disabled at any
+time; chunks generated before keep how they were made.
+
+Writing a feature mod: depend on `geoform` and register a mapgen script
+(`core.register_mapgen_script`). It is loaded after Geoform's own, and
+finds the hooks in `geoform.mapgen`:
+- `geoform.mapgen.rnd(a, b, k)`: a hash, 0..1, the same in every chunk.
+- `geoform.mapgen.register_tree_hook(fn)`: `fn(key, heat, x, z)` is asked
+  for each tree a decoration places (with the biome palette) and may
+  return a schematic handle to place instead.
+In the main environment, `geoform.palette_applied` is true once the biome
+palette has replaced the game's biomes (in Geoform's `on_mods_loaded`,
+which runs before a feature mod's).
 
 ## How a world is made
 
@@ -566,8 +588,9 @@ heat, where moisture is humidity less a share of the heat above 55, as
 hot country needs more rain to stay green). The mapgen sets each grass
 node's param2 from the heat and humidity where it stands, so grass goes
 from lush green through gold to pale straw with the climate, and green
-and dry grass blend where their biomes meet. Cool country turns: the colder it is, the more of the broadleaf trees
-show autumn colours, one colour per tree (aspen and birch gold or amber,
+and dry grass blend where their biomes meet. With `geoform_autumn`, cool
+country turns: the colder it is, the more of the broadleaf trees show
+autumn colours, one colour per tree (aspen and birch gold or amber,
 apple trees orange, red or amber), from none at heat 62 to all at 42.
 Towards the treeline (heat after the drop with altitude) the full-sized
 trees thin out between heat 40 and 30, and low, wind-sheared krummholz
