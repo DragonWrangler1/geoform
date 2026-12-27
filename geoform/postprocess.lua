@@ -1,5 +1,4 @@
 -- Final shaping of the eroded grid, before canyons and the maps are saved:
---   peak_cap        tall peaks only stand among other tall ground
 --   shrink_lakes    very large lakes are partly drained (their outlet cut)
 --   estuaries       large rivers meet the sea in a widening estuary
 --   coastal_creeks  tiny streams that run straight into the sea are dropped
@@ -38,39 +37,6 @@ local function box_blur(a, tmp, X, Y, r)
 			s = s + tmp[min(y + r + 1, Y - 1) * X + x + 1] - tmp[max(y - r, 0) * X + x + 1]
 		end
 	end
-end
-
--- A peak may rise above the broad surrounding ground (a ~1.5 km blur) by
--- base + share * (that ground's height above the sea). Anything higher is
--- squashed smoothly (never more than soft nodes above the limit), so a
--- 600 node summit cannot stand alone among 200 node hills, while a crest
--- in a high massif is left alone.
-function P.peak_cap(dem, X, Y, sea, VS, o)
-	o = o or {}
-	local base, share, soft = (o.base or 80) * VS, o.share or 0.6, (o.soft or 30) * VS
-	local N = X * Y
-	local E, tmp = {}, {}
-	for i = 1, N do E[i] = max(dem[i], sea) end
-	for _ = 1, 3 do box_blur(E, tmp, X, Y, o.radius or 16) end
-	-- and a soft ceiling: summits level off towards ceil + ceil_soft
-	local ceil, csoft = (o.ceil or 440) * VS + sea, (o.ceil_soft or 90) * VS
-	if o.top then -- absolute level the summits approach
-		csoft = o.ceil_soft or 150
-		ceil = o.top - csoft
-	end
-	local n = 0
-	for i = 1, N do
-		local cap = E[i] + base + share * (E[i] - sea)
-		if dem[i] > ceil then
-			dem[i] = ceil + csoft * (1 - exp(-(dem[i] - ceil) / csoft))
-		end
-		local h = dem[i]
-		if h > cap then
-			dem[i] = cap + soft * (1 - exp(-(h - cap) / soft))
-			n = n + 1
-		end
-	end
-	return n
 end
 
 -- The sea floor levels off smoothly towards y = floor (never below it).

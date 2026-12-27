@@ -125,8 +125,7 @@ local B_water, B_rwater, B_rbed, B_drbed, B_dust, B_wtop, B_dwtop = {}, {}, {}, 
 
 -- A biome that names no top, filler or riverbed node is bare stone there,
 -- as in the engine's own mapgens (MTG's tundra_highland: stone under
--- snow). Older worlds keep grass, dirt and sand.
-local BDEF = MSET.biome_defaults
+-- snow).
 -- r: the range and climate biome control gave it (biomes.lua), if any
 local function add_biome(id, d, r)
 	NB = NB + 1
@@ -141,14 +140,14 @@ local function add_biome(id, d, r)
 	end
 	local w = r and r.weight or d.weight or 1
 	B_w[i] = 1 / (w > 0 and w or 1)
-	B_top[i] = resolve(d.node_top) or (BDEF and c_stone or c_grass)
+	B_top[i] = resolve(d.node_top) or c_stone
 	B_dtop[i] = d.depth_top or 1
-	B_fill[i] = resolve(d.node_filler) or (BDEF and c_stone or c_dirt)
+	B_fill[i] = resolve(d.node_filler) or c_stone
 	B_dfill[i] = d.depth_filler or 3
 	B_stone[i] = resolve(d.node_stone) or c_stone
 	B_water[i] = resolve(d.node_water) or c_water
 	B_rwater[i] = resolve(d.node_river_water) or c_rwater
-	B_rbed[i] = resolve(d.node_riverbed) or (BDEF and c_stone or c_sand)
+	B_rbed[i] = resolve(d.node_riverbed) or c_stone
 	B_drbed[i] = d.depth_riverbed or 2
 	B_dust[i] = resolve(d.node_dust) or false
 	B_wtop[i] = resolve(d.node_water_top) or false
@@ -1648,7 +1647,7 @@ local function generate(vm, minp, maxp)
 	-- 6. Ores (engine, C++), then queued schematics, then light.
 	if minp.y <= top_max then
 		core.generate_ores(vm, minp, maxp)
-		if BDEF then strip_blob_dirt(vm, minp, maxp) end
+		strip_blob_dirt(vm, minp, maxp)
 		if K.ores_spill then K.keep_shell(vm, data, minp, maxp, emin, emax) end
 	end
 	if PROFILE then lap(7) end

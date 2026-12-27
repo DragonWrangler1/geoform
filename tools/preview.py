@@ -2,8 +2,7 @@
 """Shaded 2D preview of a geoform world, before you play it.
 
 Reads the pregenerated grid that geoform stores in
-<world>/geoform/ (tectonic_rivers/ in worlds made before the mod was
-renamed) and draws a shaded relief map: hypsometric colours,
+<world>/geoform/ and draws a shaded relief map: hypsometric colours,
 hillshading, sea depth, lakes, rivers, active volcanoes and a coordinate grid
 in world nodes (north up). The crags and height limits that the mapgen
 adds on top of the grid are drawn too (--no-crags leaves them out).
@@ -83,20 +82,13 @@ def default_config():
 
 
 def world_grid(world):
-    """The world's grid folder: geoform/, or tectonic_rivers/ in worlds made
-    before the mod was renamed."""
-    new, old = os.path.join(world, "geoform"), os.path.join(world, "tectonic_rivers")
-    if os.path.isfile(os.path.join(old, "meta.json")) and not os.path.isfile(os.path.join(new, "meta.json")):
-        return old
-    return new
+    """The world's grid folder."""
+    return os.path.join(world, "geoform")
 
 
 def world_conf(world):
-    """The world's settings snapshot: geoform.conf, or tectonic_rivers.conf."""
-    new, old = os.path.join(world, "geoform.conf"), os.path.join(world, "tectonic_rivers.conf")
-    if os.path.isfile(old) and not os.path.isfile(new):
-        return old
-    return new
+    """The world's settings snapshot."""
+    return os.path.join(world, "geoform.conf")
 
 
 def pregenerate(world, args):
@@ -229,22 +221,9 @@ def _smooth(a, b, x):
 
 
 def world_seed_offset(world, wconf=None):
-    if wconf and str(wconf.get("timeline", "false")).lower() == "true":
-        # timeline worlds: the planet number seeds everything (init.lua)
-        planet = int(float(wconf.get("planet", 0)))
-        return ((planet * 7919 + 104729) % 2147483647) % 1073741824
-    seed = "0"
-    try:
-        with open(os.path.join(world, "map_meta.txt")) as f:
-            for line in f:  # the world's own seed, not a noise's (indented)
-                if line.startswith("seed") and "=" in line:
-                    seed = line.split("=", 1)[1].strip()
-    except OSError:
-        pass
-    try:
-        return int(seed[-9:]) % 1073741824
-    except ValueError:
-        return 0
+    """The planet number seeds everything (init.lua)."""
+    planet = int(float((wconf or {}).get("planet", 0)))
+    return ((planet * 7919 + 104729) % 2147483647) % 1073741824
 
 
 def upsample(a, k, linear):
@@ -585,10 +564,6 @@ def main():
     if "water_level" in read_conf(args.config or default_config()) and args.sea == 1.0:
         args.sea = float(read_conf(args.config or default_config())["water_level"])
     args.seed_offset = world_seed_offset(world, wconf)
-    # (a world whose settings have crags but no crag_seeded yet gets false
-    # the next time it starts, as init.lua decides)
-    if str(wconf.get("crag_seeded", "true" if "crags" not in wconf else "false")).lower() == "false":
-        args.seed_offset = 0  # early crag worlds: same layout in every world
     im = render(maps, meta, wconf, args)
     out = args.output or os.path.join(world, "geoform_preview.png")
     im.save(out)

@@ -73,8 +73,8 @@ local function pregenerate()
 	local X, Y = S.grid_x, S.grid_z
 	local seed = tonumber(core.get_mapgen_setting("seed")) or 0
 	local seed32 = math.floor(seed % 2147483647)
-	-- timeline worlds: the planet seeds everything, the world seed is the age
-	if S.noise_seed then seed32 = S.noise_seed end
+	-- the planet seeds everything; the world seed is the plate time
+	seed32 = S.noise_seed
 	math.randomseed(seed32)
 	local t0 = core.get_us_time()
 
@@ -150,8 +150,8 @@ local function pregenerate()
 		K = S.erosion_K, m = S.erosion_m, d = S.diffusion,
 		compensation_radius = S.compensation_radius,
 		sea_level = S.sea_level,
-		ocean_outlet = S.fast_pregen,
-		coarse_isostasy = S.fast_pregen,
+		ocean_outlet = true,
+		coarse_isostasy = true,
 	})
 	model.dem = dem
 	model:define_isostasy(ref)
@@ -169,7 +169,7 @@ local function pregenerate()
 			inland_loss = 0.12, sea_recovery = 0.7, orographic = 0.004 / S.vscale,
 			lee_drying = 300 * S.vscale, min_rain = 0.08, land_recycling = 0.08,
 			heat_mean = S.heat_mean, heat_gradient = S.heat_gradient, heat_variation = 16,
-			polar = S.polar_climate,
+			polar = true,
 			westerlies = S.westerlies, secondary_rain = 0.7, polar_rain = 0.6,
 		}
 		log(("climate: prevailing wind from %d degrees%s"):format(math.floor(wind + 0.5),
@@ -280,19 +280,6 @@ local function pregenerate()
 	if S.landslides then
 		log(("landslides: %d cells over the threshold slope"):format(
 			post.landslides(dem, X, Y, S.sea_level, 1.2, S.blocksize)))
-	end
-	-- Tall peaks only among tall ground.
-	if S.peak_cap then
-		-- with a height limit, the grid's summits stay below it by the
-		-- room the crags need (they are added on top in the mapgen)
-		local o
-		if (S.max_height or 0) > 0 then
-			o = {top = S.max_height - 70 * (S.crags or 0) * S.vscale}
-			-- with glacial erosion doing the work, only the last stretch
-			-- below the limit is squeezed
-			if S.glacial_erosion then o.ceil_soft = 60 end
-		end
-		log(("peak cap: %d cells lowered"):format(post.peak_cap(dem, X, Y, S.sea_level, S.vscale, o)))
 	end
 	if (S.max_depth or 0) > 0 then
 		if S.ocean_compress then
@@ -496,7 +483,7 @@ local function pregenerate()
 	-- Crags: where the mountains are young (active plate boundaries are
 	-- still raising them) and high enough for glaciers to carve them into
 	-- aretes and horns. 0..255 per cell; the mapgen adds the crags.
-	if S.timeline and (S.crags or 0) > 0 then
+	if (S.crags or 0) > 0 then
 		local RS = S.relief_scale * S.vscale
 		local crag = {}
 		local mdem = model.dem
@@ -614,10 +601,10 @@ local function pregenerate()
 		volcanoes = tec.volcanoes,
 		plates = tec.plates,
 		wind_from = cp and cp.wind_from or nil,
-		plate_age = S.timeline and S.age or nil,
+		plate_age = S.age,
 		-- (a string: an empty JSON list would be written as null)
 		features = table.concat(features, ","),
-		planet = S.timeline and S.planet or nil,
+		planet = S.planet,
 	}
 	log(("Pregeneration finished in %.1f s"):format((core.get_us_time() - t0) / 1e6))
 	return maps, meta

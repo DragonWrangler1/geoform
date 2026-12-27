@@ -94,7 +94,7 @@ which runs before a feature mod's).
 
 ## How a world is made
 
-1. **Plates and their history.** In new worlds the seed is the plate
+1. **Plates and their history.** The seed is the plate
    time, not a random key, and the plates never stop moving:
    - Seed 0 is one supercontinent with no plates inside it. It rifts at
      once into two to four pieces, and from then on the history is
@@ -111,8 +111,7 @@ which runs before a feature mod's).
      the cycle (peaks around 750 to 850) without sagging when the continents
      weld, and wear down into old belts
      through the next one.
-     (Worlds made before the cycle keep the free-running history below,
-     which they used: `cycle_length = 0`.)
+     (`cycle_length = 0` gives the free-running history below instead.)
    - Every continent moves on its own, keeping its momentum along a
      slowly curving path, and the map edge turns them back (it stands in
      for the far side of the globe). Without the cycle nothing pulls
@@ -157,9 +156,8 @@ which runs before a feature mod's).
      with a dry stretch below before the water comes back
      (`lava_creeks`); never where the upper flanks are under snow and
      ice.
-   - Worlds made before the timeline keep their seed-based layout:
-     warped Voronoi plates with 1 to 4 continents placed apart
-     (`continent_layout = continents`), or land spread over the map
+   - Other layouts: warped Voronoi plates with 1 to 4 continents placed
+     apart (`continent_layout = continents`), or land spread over the map
      (`scattered`).
 2. **Boundaries.** Each boundary is classified from the two plates'
    relative velocity:
@@ -197,25 +195,16 @@ which runs before a feature mod's).
      off by default)
    - an irregular crater with a raised rim, holding a lava lake, a crater
      lake or nothing (shield volcanoes get a wide caldera)
-7. **Final shaping** (each can be turned off; off in worlds made before
-   these settings existed, so regenerating them keeps their terrain):
+7. **Final shaping** (each can be turned off):
    - **Glacial erosion** (`glacial_erosion`): above the snowline,
      glaciers grind summits down faster than rivers can, so peaks stand
      only so far above it. The snowline follows the climate: low towards
      the cold poles, so mountains there are lower, high near the equator.
    - **Landslides** (`landslides`): no slope stays steeper than about 50°
      at grid scale; the excess slides away.
-   - **Peaks among tall ground** (`peak_cap`): a summit may only rise so
-     far above the broad land around it (which the crust's flexural
-     strength has to hold up), so a 500-node peak never stands alone
-     among 200-node hills. Summits level off below `max_height`,
-     leaving room for the crags. Off in new worlds (on in worlds made
-     before the plate cycle).
-   - **Height limits** (`max_height`, `max_depth` 200): new worlds have no
+   - **Height limits** (`max_height`, `max_depth` 200): by default there is no
      height limit; erosion keeps the highest peaks at roughly 550 to 800.
-     Worlds made before the plate cycle level off just below y = 600
-     (crags included). The
-     whole ocean depth is fitted into 200 nodes (`ocean_compress`):
+     The whole ocean depth is fitted into 200 nodes (`ocean_compress`):
      shallow seas keep their depth, and trenches, ridges and old deep
      floor still show.
    - **Lakes over time** (`lake_sediment`): the river leaving a lake cuts
@@ -248,12 +237,12 @@ which runs before a feature mod's).
    generation is parallel and never blocks the server.
 
 Climate comes from the geography (computed with the grid, in under 1 s):
-- **Rain:** moist air comes off the sea with the prevailing wind. In new
-  worlds it always blows from the west, towards the east, and a second, weaker flow brings
+- **Rain:** moist air comes off the sea with the prevailing wind. It
+  blows from the west, towards the east (`westerlies`), and a second, weaker flow brings
   moisture from the equator side and the west: from the south-west north
   of Z 0, from the north-west south of it; towards the poles, more and
-  more also from the polar seas (north in the north, south in the south). (Older worlds: one wind, random
-  per world or set by `geoform_wind_direction`.) Air rising over
+  more also from the polar seas (north in the north, south in the south). (With `westerlies` off: one wind,
+  random per world or set by `geoform_wind_direction`.) Air rising over
   terrain rains heavily, so windward coasts and slopes are wet. Sinking air
   on lee slopes stays dry, so ranges and volcanoes cast rain shadows, and
   land far downwind from the sea is drier.
@@ -262,22 +251,19 @@ Climate comes from the geography (computed with the grid, in under 1 s):
   regions get fewer and smaller streams.
 - **Biomes:** humidity comes from rainfall and heat from latitude plus
   altitude: warm in the middle of the map (the equator), cold towards
-  both the north and south edges (the poles). Worlds made before this
-  have a plain north-to-south gradient (colder to the north). The game's heat/humidity
+  both the north and south edges (the poles). The game's heat/humidity
   noise only adds small local variation, so biomes follow the land, with
   deserts in rain shadows and forests on wet slopes.
-- **Coasts** (`land_coast_climate`; off in worlds made before it existed):
+- **Coasts**:
   the climate model counts the sea as humid, and biome climate blends
   between grid points 30 nodes apart, so every hot coast and river mouth
   used to get a strip of rainforest and savanna, deserts included. Now
   the sea near land takes the humidity of the nearest land: a desert
   reaches the water as desert (sand beaches, desert sea floor), and wet
   tropical coasts stay jungle.
-- Worlds made before the climate model keep their old noise-based biomes.
 - A biome that names no ground nodes is bare stone, as in the engine's own
   mapgens: Minetest Game's coldest heights (`tundra_highland`) are stone
-  under snow, with no blob dirt showing through (`biome_defaults`; worlds
-  made before it have grass under the snow there).
+  under snow, with no blob dirt showing through.
   Use `tools/preview.py --view climate` (or `rain`, `heat`) to see it.
 
 Landforms away from plate boundaries:
@@ -296,8 +282,7 @@ Landforms away from plate boundaries:
   entering lakes keep their water near the shore. A slot canyon's
   floor always drains: it comes up to meet the river or lake it joins,
   never cuts below it, and has no closed hollows.
-- **Winding slot canyons** (`winding_slots`; off in worlds made before it
-  existed): slot canyons wander from side to side in tight bends, pinch
+- **Winding slot canyons** (`winding_slots`): slot canyons wander from side to side in tight bends, pinch
   down to a node or two and open into wider chambers. Their walls are
   undercut in a bell shape, narrow at the rim and wider below, fluted
   with thin ledges, and in places the rim leans out over the slot. A
@@ -326,8 +311,7 @@ round. Rivers flowing in are left alone.
   its head and a plunge pool below.
 - The head of a gorge is cut back into the land: the falls pour from a
   face set back in an open alcove, and the land beside the river above
-  the fall keeps its height (`fall_rim`; off in worlds made before it,
-  where the land around the top of a fall was cut down to a shelf).
+  the fall keeps its height.
 
 Rivers are at least one node wide and connect edge to edge, so small
 streams form an unbroken line of water from source to mouth. Water never
@@ -350,7 +334,7 @@ Geology reaches the blocks:
   gap and fills exactly the basin up to its shoreline. A crater with a
   broken rim stays dry.
 
-Bedrock and ores (`geology`; off in worlds made before it existed):
+Bedrock and ores (`geology`):
 - Pregeneration gives every grid cell a rock province from the plate
   model: sedimentary basin (lowlands, plains and closed basins), young
   mountain belt, old worn-down belt, rift, volcanic province, oceanic
@@ -392,7 +376,7 @@ Glacial valleys (the `geoform_glaciers` mod, a grid feature):
   ridge bowed across its valley (often damming a lake), strewn with
   erratic boulders of stone and mossy cobble.
 
-Mesas and buttes (`mesas`; off in worlds made before it existed):
+Mesas and buttes (`mesas`):
 - Hot deserts (the game's desert stone biome; Minetest Game's `desert`)
   get mesa country: flat-topped mesas up to about 70 nodes tall, lone
   buttes standing in front of them, and broad flats between. Only ground
@@ -412,7 +396,7 @@ Mesas and buttes (`mesas`; off in worlds made before it existed):
   the rest of the terrain, so it adds no pregeneration time and costs
   nothing outside deserts.
 
-Atolls (`atolls`; off in worlds made before it existed):
+Atolls (`atolls`):
 - An old volcano in a warm sea (`atoll_heat`) whose summit has sunk to
   about sea level becomes an atoll: the reef kept growing at the surface
   while it sank. The summit is replaced by a shallow lagoon, ringed by a
@@ -420,7 +404,7 @@ Atolls (`atolls`; off in worlds made before it existed):
   reef front drops steeply into deep water outside. The lagoon floor and
   reef front are partly coral blocks and rooted corals.
 
-Deltas and marshes (`wetlands`; off in worlds made before it existed):
+Deltas and marshes (`wetlands`):
 - A share of the large rivers that reach the open ocean (`delta_share`,
   half by default; never into lakes or basins below sea level) build a
   delta: a fan of low land, up to about 400 nodes out from the mouth,
@@ -471,7 +455,7 @@ terrain, which seldom rises above 100 nodes. On Geoform's terrain those
 limits would cut a biome off half way up a hill (Ethereal's desert ends at
 y 23, its grassland at 71), and whichever biome has the next nearest
 climate would take over above it. So Geoform sets the height range of
-every biome itself (`biome_control`; off in worlds made before it existed),
+every biome itself,
 the same way for any game:
 
 - Biomes that share a heat/humidity point are one climate with layers
@@ -741,7 +725,7 @@ zstd: either the `zstandard` module or the `zstd` command.
 python3 tools/preview.py ~/.minetest/worlds/myworld
 
 # try a seed: creates a playable world folder with the grid ready
-# (new worlds: the seed is the plate time: 0 = supercontinent, then
+# (the seed is the plate time: 0 = supercontinent, then
 # continents drift, collide and rift again, 1000 seeds per time unit)
 python3 tools/preview.py --seed 500 --world ~/.minetest/worlds/age500
 
@@ -782,15 +766,6 @@ Stratovolcanoes are scaled down less than ranges, so they stay steep.
 See `settingtypes.txt`. Geography settings are frozen per world in
 `<world>/geoform.conf`. Delete `<world>/geoform/` and the
 generated map to regenerate.
-
-## Renamed from tectonic_rivers
-
-This mod used to be called `tectonic_rivers`. Worlds made under that name
-keep working: their grid (`<world>/tectonic_rivers/`) and settings snapshot
-(`<world>/tectonic_rivers.conf`) are still read, and `tectonic_rivers_*`
-settings in minetest.conf are still understood (a `geoform_*` setting wins
-if both are set). Such a world's `world.mt` must load the mod by its new
-name: `load_mod_geoform = true` instead of `load_mod_tectonic_rivers`.
 
 ## Authors and license
 

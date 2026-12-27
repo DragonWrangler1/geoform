@@ -20,9 +20,8 @@ local S = core.ipc_get("geoform:settings")
 
 G.sea = S.sea_level
 G.vscale = S.vscale
-G.noise_offset = S.noise_offset -- timeline worlds: the planet, not the world seed
-local seedstr = tostring(core.get_mapgen_setting("seed") or "0")
-G.seed_offset = S.noise_offset or (tonumber(seedstr:sub(-9)) or 0) % 1073741824
+G.noise_offset = S.noise_offset -- the planet, not the world seed
+G.seed_offset = S.noise_offset
 local blocksize = S.blocksize
 
 G.GEO_VOLCANIC, G.GEO_CONE, G.GEO_RIFT, G.GEO_OROGEN = 1, 2, 4, 8
@@ -110,14 +109,14 @@ function G.has_climate()
 	return cheat ~= nil
 end
 
--- Humidity of grid cell i. With land_coast_climate, a sea cell within 4
+-- Humidity of grid cell i. A sea cell within 4
 -- cells of land takes the humidity of the nearest land instead of the
 -- climate model's fixed sea value (75), so a coast and the shallow sea off
 -- it share the land's climate: a desert reaches the water as desert, not
 -- through a strip of rainforest interpolated towards the sea.
 G.chum_cache, G.chum_n = {}, 0
 function G.cell_humidity(i)
-	if not S.land_coast_climate or dem[i] > G.sea then return chum[i] end
+	if dem[i] > G.sea then return chum[i] end
 	local v = G.chum_cache[i]
 	if v then return v end
 	local x, z = (i - 1) % X, floor((i - 1) / X)
@@ -1333,7 +1332,6 @@ end
 -- never by raising anything (so nothing can spill). Ways out: lakes, the
 -- sea and the edge of the work area.
 local DSL, DFL, DLV, DBK = {}, {}, {}, {}
-local FLAT_RIVERS = S.flat_rivers -- (off in worlds made before it existed)
 local function drain_streams(nx, nz, H, WS, RD, sea)
 	local n = nx * nz
 	local INF = 1e9
@@ -1399,16 +1397,14 @@ local function drain_streams(nx, nz, H, WS, RD, sea)
 		-- where the dry ground around holds the water, so a wide river keeps
 		-- a flat surface right up to its banks.
 		local any = false
-		if FLAT_RIVERS then
-			for j = 1, n do
-				local l, f = DLV[j], DFL[j]
-				if l and f and f < INF and f > l and f - l <= 2 then
-					local ok = true
-					for _, k in ipairs({j - 1, j + 1, j - nx, j + nx}) do
-						if k >= 1 and k <= n and not DLV[k] and H[k] < f + 1 then ok = false; break end
-					end
-					if ok then WS[j] = f; DLV[j] = f; any = true end
+		for j = 1, n do
+			local l, f = DLV[j], DFL[j]
+			if l and f and f < INF and f > l and f - l <= 2 then
+				local ok = true
+				for _, k in ipairs({j - 1, j + 1, j - nx, j + nx}) do
+					if k >= 1 and k <= n and not DLV[k] and H[k] < f + 1 then ok = false; break end
 				end
+				if ok then WS[j] = f; DLV[j] = f; any = true end
 			end
 		end
 		-- lower the water blocking each remaining pool to the pool's level
@@ -1901,7 +1897,6 @@ local CANC = {}   -- creek columns cut down by canyon walls
 local CS = {}     -- canyon mode: lowest slot level (source level + gentle rise)
 local SLOT = {}
 local CTD = {}    -- distance from a column to the nearest carving channel
-local FALL_RIM = S.fall_rim
 local RIM_PUSH = 3 -- the head of a gorge is cut this far back into the rim
 local function cell_rand(cx, cz, k)
 	local n = (cx * 73856093 + cz * 19349663 + k * 83492791 + G.seed_offset) % 2147483647
@@ -1979,45 +1974,43 @@ local function carve_walls(ex0, ez0, nx, nz, H, WS, RD, src, nsrc, canyon)
 			end
 		end
 	end
-	if FALL_RIM then
-		-- The head of a gorge is cut back into the rim: higher water (the
-		-- river above a waterfall, a creek above a canyon) within RIM_PUSH
-		-- columns of the channel is cut away, so the falls pour from a
-		-- face set back in an open alcove instead of from a spur.
-		-- (from the edge inwards, one column per pass, so no pits are
-		-- left inside the river)
-		for _ = 1, RIM_PUSH do
-			local nc = 0
-			for z = 1, nz - 2 do
-				local r = z * nx
-				for x = 1, nx - 2 do
-					local j = r + x + 1
-					local g = CT[j]
-					local w = floor(WS[j])
-					if g and CTD[j] > 0 and CTD[j] <= RIM_PUSH and w > H[j] and w >= g + 3 then
-						for _, k in ipairs({j - 1, j + 1, j - nx, j + nx}) do
-							local wk = floor(WS[k])
-							if not (wk > H[k]) or wk < w - 2 then
-								nc = nc + 1; SLOT[nc] = j
-								break
-							end
+	-- The head of a gorge is cut back into the rim: higher water (the
+	-- river above a waterfall, a creek above a canyon) within RIM_PUSH
+	-- columns of the channel is cut away, so the falls pour from a
+	-- face set back in an open alcove instead of from a spur.
+	-- (from the edge inwards, one column per pass, so no pits are
+	-- left inside the river)
+	for _ = 1, RIM_PUSH do
+		local nc = 0
+		for z = 1, nz - 2 do
+			local r = z * nx
+			for x = 1, nx - 2 do
+				local j = r + x + 1
+				local g = CT[j]
+				local w = floor(WS[j])
+				if g and CTD[j] > 0 and CTD[j] <= RIM_PUSH and w > H[j] and w >= g + 3 then
+					for _, k in ipairs({j - 1, j + 1, j - nx, j + nx}) do
+						local wk = floor(WS[k])
+						if not (wk > H[k]) or wk < w - 2 then
+							nc = nc + 1; SLOT[nc] = j
+							break
 						end
 					end
 				end
 			end
-			if nc == 0 then break end
-			for q = 1, nc do
-				local j = SLOT[q]
-				local g = floor(CT[j] + 0.5)
-				if g < H[j] then H[j] = g end
-				WS[j] = H[j]
-			end
+		end
+		if nc == 0 then break end
+		for q = 1, nc do
+			local j = SLOT[q]
+			local g = floor(CT[j] + 0.5)
+			if g < H[j] then H[j] = g end
+			WS[j] = H[j]
 		end
 	end
 	for j = 1, n do
 		local g = CT[j]
 		local g0 = g
-		if g and g < H[j] and not (floor(WS[j]) > H[j]) and FALL_RIM then
+		if g and g < H[j] and not (floor(WS[j]) > H[j]) then
 			-- Ground nearer to higher water than to the channel carving it
 			-- keeps its height (blended over RIM_PUSH columns): the gorge
 			-- ends in a cliff at the head of the fall, and the land around
@@ -2063,7 +2056,7 @@ local function carve_walls(ex0, ez0, nx, nz, H, WS, RD, src, nsrc, canyon)
 							-- (with rims, higher water is the rim's job: holding
 							-- the ground at its level here would leave fins
 							-- of rock beside the falls)
-							if wk > H[k] and wk + 1 > g and not (FALL_RIM and wk >= g0 + 3) then
+							if wk > H[k] and wk + 1 > g and not (wk >= g0 + 3) then
 								local d = sqrt(dx * dx + dz * dz) - 1.5
 								local b = wk + 1 - (d > 0 and 1.5 * d or 0)
 								if b > g then g = floor(b + 0.5) end
@@ -2299,7 +2292,7 @@ function crags(ex0, ez0, nx, nz, H, WS, RD, GEO, sea)
 				persistence = pers, lacunarity = 2, flags = "eased"}
 		end
 		-- seeded per world (ValueNoiseMap does not add the world seed)
-		local so = S.crag_seeded == false and 0 or G.seed_offset
+		local so = G.seed_offset
 		cm = {np(so + 7101, 1800, 2, 0.5), np(so + 7102, 90, 3, 0.45), np(so + 7103, 28, 2, 0.4)}
 		crag_maps[1] = cm
 	end

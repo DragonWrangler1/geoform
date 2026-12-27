@@ -3,7 +3,6 @@
 -- see README.md.
 
 geoform = {}
-tectonic_rivers = geoform -- (the mod's old name)
 local modpath = core.get_modpath(core.get_current_modname())
 geoform.modpath = modpath
 core.ipc_set("geoform:modpath", modpath)
@@ -35,17 +34,8 @@ end
 local CONF = dofile(modpath .. "/conf.lua")
 local worldpath = core.get_worldpath()
 -- World files: geoform/ (the grid) and geoform.conf (the settings
--- snapshot). Worlds made before the mod was renamed have them as
--- tectonic_rivers/ and tectonic_rivers.conf; those keep being used.
-local function world_file(new, old)
-	local f = io.open(worldpath .. "/" .. old .. (old:sub(-1) == "/" and "meta.json" or ""), "r")
-	local fn = io.open(worldpath .. "/" .. new .. (new:sub(-1) == "/" and "meta.json" or ""), "r")
-	if fn then fn:close() end
-	if f then f:close() end
-	if f and not fn then return worldpath .. "/" .. old end
-	return worldpath .. "/" .. new
-end
-local datapath = world_file("geoform/", "tectonic_rivers/")
+-- snapshot).
+local datapath = worldpath .. "/geoform/"
 geoform.datapath = datapath
 
 if core.get_mapgen_setting("mg_name") ~= "singlenode" then
@@ -58,14 +48,11 @@ end
 -- changing them later cannot alter an existing world's geography.
 ----------------------------------------------------------------------------
 
-local wconf = Settings(world_file("geoform.conf", "tectonic_rivers.conf"))
--- `frozen`: the world is older than this setting, so it keeps `default`
--- (the old behaviour) whatever minetest.conf says; otherwise a value set in
--- minetest.conf (e.g. from the settings menu) would change an old world.
-local function setting(name, default, frozen)
+local wconf = Settings(worldpath .. "/geoform.conf")
+local function setting(name, default)
 	local v = wconf:get(name)
 	if v == nil then
-		if not frozen then v = CONF.get(name) end
+		v = CONF.get(name)
 		if v == nil then v = tostring(default) end
 		wconf:set(name, v)
 	end
@@ -74,44 +61,12 @@ local function setting(name, default, frozen)
 	return v
 end
 
--- Worlds made before the supercontinent layout keep the old one.
-local older_world = wconf:get("grid_x_size") ~= nil and wconf:get("continent_layout") == nil
--- Worlds made before crags and the height limits keep their terrain.
-local pre_crags = wconf:get("grid_x_size") ~= nil and wconf:get("crags") == nil
--- The first worlds with crags used the same crag layout in every world;
--- they keep it, so newly generated chunks match the old ones.
-local crag_seeded = setting("crag_seeded", wconf:get("crags") == nil)
--- Timeline worlds: the world seed is the plate time (seed 0 = one
+-- The world seed is the plate time (seed 0 = one
 -- supercontinent, 1000 = furthest apart, in subcontinents, 2000 = gathered
 -- into a new supercontinent, which then breaks up again, and so on; see
 -- cycle_length). Everything else comes from the planet, which is the
 -- seed's 12000-seed window: seeds 0-11999 are planet 0, 12000-23999
--- planet 1, and so on. Worlds made before this keep their seed-based
--- terrain.
-local pre_timeline = wconf:get("grid_x_size") ~= nil and wconf:get("timeline") == nil
-local pre_fast = wconf:get("grid_x_size") ~= nil and wconf:get("fast_pregen") == nil
-local pre_basins = wconf:get("grid_x_size") ~= nil and wconf:get("basins") == nil
-local pre_alpine = wconf:get("grid_x_size") ~= nil and wconf:get("alpine_snow") == nil
-local pre_flat = wconf:get("grid_x_size") ~= nil and wconf:get("flat_rivers") == nil
-local pre_westerlies = wconf:get("grid_x_size") ~= nil and wconf:get("westerlies") == nil
-local pre_fall_rim = wconf:get("grid_x_size") ~= nil and wconf:get("fall_rim") == nil
-local pre_biome_defaults = wconf:get("grid_x_size") ~= nil and wconf:get("biome_defaults") == nil
--- Worlds made before the 2000-seed plate cycle (and before heights were
--- left uncapped) keep the free-running history and the height caps.
-local pre_cycle = wconf:get("grid_x_size") ~= nil and wconf:get("cycle_length") == nil
--- Worlds made before the planet came from the seed keep their planet
--- setting (written in their conf).
-local pre_planet = wconf:get("grid_x_size") ~= nil and wconf:get("planet_from_seed") == nil
--- Worlds made before rock provinces have none (their grid has no rock map).
-local pre_geology = wconf:get("grid_x_size") ~= nil and wconf:get("geology") == nil
-local pre_wetlands = wconf:get("grid_x_size") ~= nil and wconf:get("wetlands") == nil
-local pre_atolls = wconf:get("grid_x_size") ~= nil and wconf:get("atolls") == nil
--- Worlds made before the province ores keep the game's full scattered ores.
-local pre_province_ores = wconf:get("grid_x_size") ~= nil and wconf:get("scattered_ore_share") == nil
-local pre_mesas = wconf:get("grid_x_size") ~= nil and wconf:get("mesas") == nil
-local pre_winding = wconf:get("grid_x_size") ~= nil and wconf:get("winding_slots") == nil
-local pre_coast = wconf:get("grid_x_size") ~= nil and wconf:get("land_coast_climate") == nil
-local pre_bcontrol = wconf:get("grid_x_size") ~= nil and wconf:get("biome_control") == nil
+-- planet 1, and so on.
 local function seed_time()
 	local str = tostring(core.get_mapgen_setting("seed") or "0")
 	local n = 0
@@ -135,85 +90,56 @@ local S = {
 	wind_direction = setting("wind_direction", -1),
 	heat_mean = setting("heat_mean", 50),
 	heat_gradient = setting("heat_gradient", 80),
-	-- cold at both the north and south edges, warm in the middle (older
-	-- worlds: cold north, hot south)
-	polar_climate = setting("polar_climate", not pre_fast, pre_fast),
 	-- seas trapped between colliding continents become closed basins;
 	-- lakes in dry country shrink to salt lakes or dry out
-	basins = setting("basins", not pre_basins, pre_basins),
+	basins = setting("basins", true),
 	lake_evaporation = setting("lake_evaporation", 3.0),
 	-- some active volcanoes have lava running down their creek beds
-	lava_creeks = setting("lava_creeks", not pre_basins, pre_basins),
+	lava_creeks = setting("lava_creeks", true),
 	-- the highest summits are always snow, ice or bare rock
-	alpine_snow = setting("alpine_snow", not pre_alpine, pre_alpine),
-	-- pools in streams fill to their sill instead of being drained, so
-	-- rivers stay flat across to their banks
-	flat_rivers = setting("flat_rivers", not pre_flat, pre_flat),
+	alpine_snow = setting("alpine_snow", true),
 	-- the wind always blows from the west; north of the equator moisture
 	-- also comes from the south-west, south of it from the north-west
-	westerlies = setting("westerlies", not pre_westerlies, pre_westerlies),
-	-- gorge walls stop at the head of a waterfall: the ground beside the
-	-- river above it keeps its height (older worlds: carved to a shelf)
-	fall_rim = setting("fall_rim", not pre_fall_rim, pre_fall_rim),
-	-- a biome that names no top, filler or riverbed node gets stone, as in
-	-- the engine's own mapgens (older worlds: grass, dirt and sand)
-	biome_defaults = setting("biome_defaults", not pre_biome_defaults, pre_biome_defaults),
+	westerlies = setting("westerlies", true),
 	-- bedrock layers and ore veins that follow the plate history
-	geology = setting("geology", not pre_geology, pre_geology),
+	geology = setting("geology", true),
 	-- with geology, the share of the game's own scattered metal ores (and
 	-- coal) that is kept, so the province veins decide where ore is
-	scattered_ore_share = setting("scattered_ore_share", pre_province_ores and 1 or 0.25,
-		pre_province_ores),
+	scattered_ore_share = setting("scattered_ore_share", 0.25),
 	-- river deltas, and marshes on floodplains, low coasts and deltas
-	wetlands = setting("wetlands", not pre_wetlands, pre_wetlands),
+	wetlands = setting("wetlands", true),
 	delta_share = setting("delta_share", 0.5),
 	-- sunken volcanoes in warm seas become atolls
-	atolls = setting("atolls", not pre_atolls, pre_atolls),
+	atolls = setting("atolls", true),
 	atoll_heat = setting("atoll_heat", 62),
 	-- flat-topped mesas and buttes with banded cliffs in hot deserts
-	mesas = setting("mesas", not pre_mesas, pre_mesas),
+	mesas = setting("mesas", true),
 	-- slot canyons that wind, pinch and widen, with undercut walls
-	winding_slots = setting("winding_slots", not pre_winding, pre_winding),
-	-- coasts and the shallow sea off them take the climate of the land
-	land_coast_climate = setting("land_coast_climate", not pre_coast, pre_coast),
-	-- geoform sets the height range of every biome (game limits made for
-	-- the engine's low terrain no longer cut biomes off on hills)
-	biome_control = setting("biome_control", not pre_bcontrol, pre_bcontrol),
+	winding_slots = setting("winding_slots", true),
+	-- (geoform sets the height range of every biome, so game limits made
+	-- for the engine's low terrain no longer cut biomes off on hills)
 	biome_highland_scale = setting("biome_highland_scale", 3),
 	-- Minetest Game only: geoform's own biome set replaces the game's
 	biome_palette = setting("biome_palette", false),
 	-- plate cycle in seeds (0: free-running history)
-	cycle_length = setting("cycle_length", pre_cycle and 0 or 2000, pre_cycle),
+	cycle_length = setting("cycle_length", 2000),
 	plates = setting("plates", 40),
 	continental_fraction = setting("continental_fraction", 0.45),
-	timeline = setting("timeline", not pre_timeline, pre_timeline),
-	planet_from_seed = setting("planet_from_seed", not pre_planet, pre_planet),
-	planet = pre_planet and setting("planet", 0) or 0,
 	plate_age = setting("plate_age", -1), -- plate time; -1: from the world seed
-	continent_layout = setting("continent_layout", older_world and "scattered"
-		or pre_timeline and "continents" or "history", older_world or pre_timeline),
+	continent_layout = setting("continent_layout", "history"),
 	continents = setting("continents", 0),
 	islands = setting("islands", 1.0),
-	-- Off for older worlds, so regenerating them keeps their terrain.
-	peak_cap = setting("peak_cap", pre_cycle and not older_world, older_world or pre_cycle),
-	lake_max_area = setting("lake_max_area", older_world and 0 or 3.0, older_world),
-	estuaries = setting("estuaries", not older_world, older_world),
-	coastal_river_min = setting("coastal_river_min", older_world and 0 or 40000, older_world),
-	-- physically based shaping (off in worlds made before it existed)
-	glacial_erosion = setting("glacial_erosion", not pre_timeline, pre_timeline),
-	landslides = setting("landslides", not pre_timeline, pre_timeline),
-	lake_sediment = setting("lake_sediment", not pre_timeline, pre_timeline),
-	ocean_compress = setting("ocean_compress", not pre_timeline, pre_timeline),
-	-- faster pregeneration: rivers end at the open ocean (the old routing
-	-- also traced them along the sea floor) and isostasy is worked out on
-	-- a coarser grid. Off in worlds made before, so a rebuilt grid matches.
-	fast_pregen = setting("fast_pregen", not pre_fast, pre_fast),
-	crags = setting("crags", pre_crags and 0 or 1.0, pre_crags),
-	crag_seeded = crag_seeded,
-	max_height = setting("max_height", pre_crags and 0 or pre_cycle and 600 or 0,
-		pre_crags or pre_cycle),
-	max_depth = setting("max_depth", pre_crags and 0 or pre_timeline and 100 or 200,
-		pre_crags or pre_timeline),
+	lake_max_area = setting("lake_max_area", 3.0),
+	estuaries = setting("estuaries", true),
+	coastal_river_min = setting("coastal_river_min", 40000),
+	-- physically based shaping
+	glacial_erosion = setting("glacial_erosion", true),
+	landslides = setting("landslides", true),
+	lake_sediment = setting("lake_sediment", true),
+	ocean_compress = setting("ocean_compress", true),
+	crags = setting("crags", 1.0),
+	max_height = setting("max_height", 0),
+	max_depth = setting("max_depth", 200),
 	hotspots = setting("hotspots", 12),
 	erosion_K = setting("river_erosion_coef", 0.5),
 	erosion_m = setting("river_erosion_power", 0.4),
@@ -227,23 +153,21 @@ local S = {
 	distort = setting("distort", 0.45),
 }
 wconf:write()
-if S.timeline then
-	S.age = S.plate_age >= 0 and S.plate_age or seed_time()
-	if S.planet_from_seed then
-		-- each window of replayed history is a new planet (the window
-		-- is history.lua's: 12000 seeds, rounded up to whole cycles)
-		local cy = (S.cycle_length or 0) / 1000
-		if cy > 0 then cy = math.max(cy, 0.5) end
-		local win = cy > 0 and cy * math.ceil(12 / cy) or 12
-		S.planet = math.floor(S.age / win + 1e-9)
-		wconf:set("planet", tostring(S.planet)) -- (for tools/preview.py)
-		wconf:write()
-	end
-	-- one fixed number seeds all the randomness (the planet), not the world seed
-	S.noise_seed = (math.floor(S.planet) * 7919 + 104729) % 2147483647
-	S.noise_offset = S.noise_seed % 1073741824
-	core.log("action", ("[geoform] planet %d, plate time %.3f"):format(S.planet, S.age))
+S.age = S.plate_age >= 0 and S.plate_age or seed_time()
+do
+	-- each window of replayed history is a new planet (the window is
+	-- history.lua's: 12000 seeds, rounded up to whole cycles)
+	local cy = (S.cycle_length or 0) / 1000
+	if cy > 0 then cy = math.max(cy, 0.5) end
+	local win = cy > 0 and cy * math.ceil(12 / cy) or 12
+	S.planet = math.floor(S.age / win + 1e-9)
+	wconf:set("planet", tostring(S.planet)) -- (for tools/preview.py)
+	wconf:write()
 end
+-- one fixed number seeds all the randomness (the planet), not the world seed
+S.noise_seed = (math.floor(S.planet) * 7919 + 104729) % 2147483647
+S.noise_offset = S.noise_seed % 1073741824
+core.log("action", ("[geoform] planet %d, plate time %.3f"):format(S.planet, S.age))
 geoform.settings = S
 
 ----------------------------------------------------------------------------
@@ -378,7 +302,6 @@ end)
 
 local BIO = dofile(modpath .. "/biomes.lua")
 core.register_on_mods_loaded(function()
-	if not S.biome_control then return end
 	local rules = {}
 	-- shipped profiles for loaded mods, then mod rules, then the world file
 	-- (the base game's first, so a mod re-registering its biomes wins)
