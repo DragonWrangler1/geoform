@@ -458,6 +458,24 @@ local H, WS, MM = {}, {}, {}      -- bordered column arrays
 -- (a distance field over the bordered columns, so it matches across
 -- chunk edges). Only the grass colour changes, not the biome.
 local SHORE_R, SHORE_WET = BD, 30
+-- Slopes facing the prevailing wind (meta.wind_from) are wetter and lee
+-- slopes drier, by the rise of the ground BD nodes up and down wind: the
+-- climate model's rain shadows at the scale of single hills.
+local OROG_K, OROG_MAX = 50, 14
+local WIND = {}
+local function load_wind()
+	WIND.loaded = true
+	local meta = core.ipc_get("geoform:meta")
+	local from = meta and tonumber(meta.wind_from)
+	if from then
+		local a = math.rad(from)
+		-- offsets to sample up and down wind (the direction the air moves)
+		WIND.ox = math.floor(-math.sin(a) * BD + 0.5)
+		WIND.oz = math.floor(-math.cos(a) * BD + 0.5)
+		local len = math.sqrt(WIND.ox * WIND.ox + WIND.oz * WIND.oz)
+		if len > 0 then WIND.inv = 1 / (2 * len) else WIND.ox = nil end
+	end
+end
 local DW, wdist = {}, {}
 local function near_water(sx, sz, bx, bz)
 	local n, big = bx * bz, 1e9
@@ -490,17 +508,23 @@ local function near_water(sx, sz, bx, bz)
 			wdist[i] = d
 		end
 	end
+	if not WIND.loaded then load_wind() end
+	local ox, oz, inv = WIND.ox, WIND.oz, WIND.inv
+	local wo = ox and (oz * bx + ox)
 	local ci = 0
 	for z = 1, sz do
 		local row = (z - 1 + BD) * bx + BD
 		for x = 1, sx do
 			ci = ci + 1
-			local d = wdist[row + x]
-			if d < SHORE_R then
-				DW[ci] = SHORE_WET * (1 - d / SHORE_R)
-			else
-				DW[ci] = 0
+			local i = row + x
+			local d = wdist[i]
+			local m = d < SHORE_R and SHORE_WET * (1 - d / SHORE_R) or 0
+			if wo then
+				-- ground rising along the wind (windward) is wetter
+				local g = (H[i + wo] - H[i - wo]) * inv * OROG_K
+				m = m + (g > OROG_MAX and OROG_MAX or g < -OROG_MAX and -OROG_MAX or g)
 			end
+			DW[ci] = m
 		end
 	end
 end

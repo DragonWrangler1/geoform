@@ -580,6 +580,10 @@ Dry dirt (and everything drawn with
 it, such as dry soil) is recoloured from orange tan to a muted loam brown. The rainforest and coniferous
 forest floors have bare grassy patches among the litter. Grass is greener for a few
 nodes along lakes and rivers (only its colour changes, not the biome).
+Hillsides facing the world's prevailing wind (`wind_from` in the grid's
+meta.json, saved at pregeneration) are greener and lee slopes drier: the
+climate model's rain shadows at the scale of single hills, again in the
+colour only.
 Grass that spreads or is
 placed later takes the colour of the grass next to it.
 
