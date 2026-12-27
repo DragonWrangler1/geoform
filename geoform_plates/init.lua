@@ -46,7 +46,7 @@ geoform.register_terrain_source({
 			continental = W.continental_fraction,
 			hotspots = W.hotspots, plains = W.plains, relict_hills = W.relict_hills,
 			layout = W.continent_layout, continents = W.continents, islands = W.islands,
-			age = ctx.age,
+			age = ctx.age, planet = ctx.planet,
 			cycle = ctx.cycle,
 			log = ctx.log,
 		})

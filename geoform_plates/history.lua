@@ -63,9 +63,11 @@ function H.run(p, env)
 	if CY > 0 then CY = max(CY, 0.5) end
 	-- (with a cycle, the replayed history starts at the start of a cycle)
 	local TWc = CY > 0 and CY * math.ceil(TW / CY) or TW
-	local win = floor(T / TWc)
-	local T0 = win * TWc
-	local seed = p.seed + 7919 * win
+	local T0 = floor(T / TWc) * TWc
+	-- (the planet: the window, except for planets past the clock's range,
+	-- which reuse its windows; see geoform/init.lua)
+	local win = p.planet or floor(T / TWc)
+	local seed = p.seed + 7919 * (win % 2147483647)
 	local area = p.continental * 0.64
 	local R0 = sqrt(area / pi) * sqrt(X * Y)
 	log(("plate history: time %.3f"):format(T))

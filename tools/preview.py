@@ -15,8 +15,9 @@ Examples
   # an existing world (or one you created in the menu but never opened)
   python3 preview.py ~/.minetest/worlds/myworld
 
-  # try a seed (in new worlds the seed is the plate time: 0 = one
-  # supercontinent, 1000 = drifted apart, 2000 = together again, ...):
+  # try a seed (every 12000 seeds is a planet, and within it the seed is
+  # the plate time: 0 = one supercontinent, 1000 = drifted apart, 2000 =
+  # together again, ...):
   # creates a world you can play in
   python3 preview.py --seed 12345 --world ~/.minetest/worlds/seed12345
 

@@ -534,7 +534,7 @@ local function show_map(player)
 	add("button_exit[10.7,11.95;1.1,0.8;close;Close]")
 	-- the planet, and where it is in the plate cycle
 	local S = geoform.settings
-	add(("label[12.1,12.2;%s]"):format(esc(("Planet %d, plate time %.3f"):format(S.planet or 0, S.age or 0))))
+	add(("label[12.1,12.2;%s]"):format(esc(("Planet %d, plate time %.3f"):format(S.planet or 0, S.planet_time or S.age or 0))))
 	local phase, frac
 	if geoform.plate_phase then phase, frac = geoform.plate_phase() end
 	if phase then

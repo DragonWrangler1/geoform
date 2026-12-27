@@ -188,11 +188,15 @@ In the main environment (all described in `geoform/init.lua`):
      stays low, a basin that may lie below sea level. In wet country it
      fills with a big lake; in dry country it holds a salt lake or dries
      out (`basins`).
-   - Neighbouring seeds are nearly the same world. History is replayed
-     in windows of 12000 seeds, and each window is a new planet: seeds
-     0 to 11999 are one planet at different times, seed 12000 starts a
-     new planet with its own supercontinent, climate, rivers, caves and
-     crags, 24000 another, and so on.
+   - Neighbouring seeds are nearly the same world. Every 12000 seeds is
+     a new planet: seeds 0 to 11999 are planet 0 at different times,
+     seed 12000 starts planet 1 with its own supercontinent, climate,
+     rivers, caves and crags, 24000 planet 2, and so on for every seed
+     Luanti allows (a 20-digit seed is on a planet numbered in the
+     trillions). Within a planet the seed is its plate time, 1000 seeds
+     per unit: seed 26500 is planet 2 at plate time 2.5. (Worlds made
+     before this scheme keep their old one, which folded huge seeds onto
+     the first 167 planets; `seed_scheme = 1` in their `geoform.conf`.)
    - `plate_age` sets the time directly (1 = seed 1000).
    - New ocean floor has a mid-ocean ridge down the middle and its oldest,
      deepest floor along the rifted coasts, which are passive margins
@@ -793,8 +797,9 @@ zstd: either the `zstandard` module or the `zstd` command.
 python3 tools/preview.py ~/.minetest/worlds/myworld
 
 # try a seed: creates a playable world folder with the grid ready
-# (the seed is the plate time: 0 = supercontinent, then
-# continents drift, collide and rift again, 1000 seeds per time unit)
+# (every 12000 seeds is a planet; within it the seed is the plate time:
+# 0 = supercontinent, then continents drift, collide and rift again,
+# 1000 seeds per time unit)
 python3 tools/preview.py --seed 500 --world ~/.minetest/worlds/age500
 
 # quick look: one pixel per cell, no crag detail (same world and grid)

@@ -71,18 +71,34 @@ function geoform.world_setting(name, default)
 	return v
 end
 
--- The world seed is the plate time (seed 0 = one
--- supercontinent, 1000 = furthest apart, in subcontinents, 2000 = gathered
--- into a new supercontinent, which then breaks up again, and so on; see
--- cycle_length). Everything else comes from the planet, which is the
--- seed's 12000-seed window: seeds 0-11999 are planet 0, 12000-23999
--- planet 1, and so on.
-local function seed_time()
-	local str = tostring(core.get_mapgen_setting("seed") or "0")
+-- The world seed picks a planet and a moment in its plate history. Each
+-- planet is a window of 12000 seeds (rounded up to whole plate cycles):
+-- seeds 0-11999 are planet 0, 12000-23999 planet 1, and so on, with no
+-- upper limit. Within the window the seed is the plate time, 1000 seeds
+-- per unit (0 = one supercontinent, 1000 = furthest apart, in
+-- subcontinents, 2000 = gathered into a new supercontinent, which then
+-- breaks up again; see cycle_length). Everything else comes from the
+-- planet.
+local function seed_string()
+	return tostring(core.get_mapgen_setting("seed") or "0")
+end
+-- Worlds made before 2026-12-27 (seed scheme 1) took the seed modulo
+-- 2000000 as the plate time, so huge seeds wrapped onto about 167 planets.
+local function seed_time_wrapped()
 	local n = 0
-	-- (huge seeds wrap after 1000 cycles)
-	for d in str:gmatch("%d") do n = (n * 10 + tonumber(d)) % 2000000 end
+	for d in seed_string():gmatch("%d") do n = (n * 10 + tonumber(d)) % 2000000 end
 	return n / 1000
+end
+-- The seed split into whole windows of wn seeds and the rest (exact for
+-- any 64-bit seed: the quotient stays below 2^53).
+local function seed_divmod(wn)
+	local q, r = 0, 0
+	for d in seed_string():gmatch("%d") do
+		r = r * 10 + tonumber(d)
+		local k = math.floor(r / wn)
+		q, r = q * 10 + k, r - k * wn
+	end
+	return q, r
 end
 
 local S = {
@@ -131,21 +147,43 @@ local S = {
 	distort = setting("distort", 0.45),
 }
 wconf:write()
-S.age = S.plate_age >= 0 and S.plate_age or seed_time()
 do
+	-- How this world reads its seed, fixed when it is made: worlds that
+	-- were started before (with a grid or a planet on record) keep the
+	-- old, wrapping scheme.
+	local scheme = tonumber(wconf:get("seed_scheme"))
+	if not scheme then
+		local f = io.open(datapath .. "meta.json", "r")
+		if f then f:close() end
+		scheme = (f or wconf:get("planet")) and 1 or 2
+		wconf:set("seed_scheme", tostring(scheme))
+	end
 	-- each window of replayed history is a new planet (the window is
 	-- history.lua's: 12000 seeds, rounded up to whole cycles)
 	local cy = (S.cycle_length or 0) / 1000
 	if cy > 0 then cy = math.max(cy, 0.5) end
 	local win = cy > 0 and cy * math.ceil(12 / cy) or 12
-	S.planet = math.floor(S.age / win + 1e-9)
-	wconf:set("planet", tostring(S.planet)) -- (for tools/preview.py)
+	if S.plate_age >= 0 or scheme == 1 then
+		S.age = S.plate_age >= 0 and S.plate_age or seed_time_wrapped()
+		S.planet = math.floor(S.age / win + 1e-9)
+		S.planet_time = math.max(S.age - S.planet * win, 0)
+	else
+		local wn = math.floor(win * 1000 + 0.5)
+		local q, r = seed_divmod(wn)
+		S.planet, S.planet_time = q, r / 1000
+		-- The history runs on a clock within the first ~2000 units: the
+		-- planets below that are at their own time (as in scheme 1), and
+		-- the ones above reuse those clock windows, with their own seed.
+		local K = math.ceil(2000000 / wn)
+		S.age = ((q < K and q or q % K) * wn + r) / 1000
+	end
+	wconf:set("planet", ("%d"):format(S.planet)) -- (for tools/preview.py)
 	wconf:write()
 end
 -- one fixed number seeds all the randomness (the planet), not the world seed
-S.noise_seed = (math.floor(S.planet) * 7919 + 104729) % 2147483647
+S.noise_seed = ((S.planet % 2147483647) * 7919 + 104729) % 2147483647
 S.noise_offset = S.noise_seed % 1073741824
-core.log("action", ("[geoform] planet %d, plate time %.3f"):format(S.planet, S.age))
+core.log("action", ("[geoform] planet %d, plate time %.3f"):format(S.planet, S.planet_time))
 geoform.settings = S
 
 ----------------------------------------------------------------------------

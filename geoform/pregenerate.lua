@@ -88,7 +88,7 @@ local function pregenerate()
 	end
 	local tec = source.generate({
 		seed = seed32, X = X, Y = Y, cell = S.blocksize, vscale = S.vscale,
-		relief_scale = S.relief_scale, age = S.age,
+		relief_scale = S.relief_scale, age = S.age, planet = S.planet,
 		cycle = (S.cycle_length or 0) / 1000,
 		settings = S, conf = CONF,
 		log = function(m) log(source.name .. ": " .. m) end,

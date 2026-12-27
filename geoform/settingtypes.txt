@@ -23,7 +23,8 @@ geoform_relief_scale (Mountain scale) float 0.5 0.1 2.0
 
 # Plate time, in thousands of seeds: 0 = one supercontinent; after that
 # the continents drift, collide and rift again, simulated step by step.
-# -1 = from the world seed (seed / 1000; huge seeds wrap at 2000).
+# -1 = from the world seed: every 12000 seeds is a new planet, and
+# within it the seed is the plate time (seed 26500 = planet 2 at 2.5).
 geoform_plate_age (Plate time) float -1 -1 2000
 
 # Length of the plate cycle in seeds (history layout). In each cycle the
