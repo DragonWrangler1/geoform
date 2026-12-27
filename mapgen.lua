@@ -437,6 +437,58 @@ local warp_maps, warp_sx, wbuf1, wbuf2 = nil, nil, {}, {}
 local added = {} -- data indices of overhang rock placed in this chunk
 
 local H, WS, MM = {}, {}, {}      -- bordered column arrays
+
+-- Grass is greener beside lakes and rivers: moisture added to the grass
+-- colour of each column, falling off over SHORE_R nodes from fresh water
+-- (a distance field over the bordered columns, so it matches across
+-- chunk edges). Only the grass colour changes, not the biome.
+local SHORE_R, SHORE_WET = BD, 30
+local DW, wdist = {}, {}
+local function near_water(sx, sz, bx, bz)
+	local n, big = bx * bz, 1e9
+	for i = 1, n do
+		local w = WS[i]
+		wdist[i] = (w ~= NOWATER and floor(w) > floor(H[i])) and 0 or big
+	end
+	local d2 = 1.41
+	for z = 2, bz do
+		local row = (z - 1) * bx
+		for x = 2, bx - 1 do
+			local i = row + x
+			local d = wdist[i]
+			local e = wdist[i - 1] + 1; if e < d then d = e end
+			e = wdist[i - bx] + 1; if e < d then d = e end
+			e = wdist[i - bx - 1] + d2; if e < d then d = e end
+			e = wdist[i - bx + 1] + d2; if e < d then d = e end
+			wdist[i] = d
+		end
+	end
+	for z = bz - 1, 1, -1 do
+		local row = (z - 1) * bx
+		for x = bx - 1, 2, -1 do
+			local i = row + x
+			local d = wdist[i]
+			local e = wdist[i + 1] + 1; if e < d then d = e end
+			e = wdist[i + bx] + 1; if e < d then d = e end
+			e = wdist[i + bx + 1] + d2; if e < d then d = e end
+			e = wdist[i + bx - 1] + d2; if e < d then d = e end
+			wdist[i] = d
+		end
+	end
+	local ci = 0
+	for z = 1, sz do
+		local row = (z - 1 + BD) * bx + BD
+		for x = 1, sx do
+			ci = ci + 1
+			local d = wdist[row + x]
+			if d < SHORE_R then
+				DW[ci] = SHORE_WET * (1 - d / SHORE_R)
+			else
+				DW[ci] = 0
+			end
+		end
+	end
+end
 local TOP, BIO, WL, CARVED = {}, {}, {}, {}
 local dbuf, p2buf, p2q = {}, {}, {}
 local schem_q = {}
@@ -763,7 +815,7 @@ local K = {
 	DECOS = DECOS, DLIST = DLIST, deco_stamp = deco_stamp, deco_nbuf = deco_nbuf, rnd = rnd, p2q = p2q,
 	schem_q = schem_q, p2buf = p2buf, GEOL = GEOL, GPROV = GPROV, GOFF = GOFF, STONE1 = STONE1,
 	FEAT = FEAT, COLF = COLF, slot_undercut = slot_undercut, slot_open = slot_open,
-	c_sand = c_sand, TINT = TINT, TID = TID,
+	c_sand = c_sand, TINT = TINT, TID = TID, near_water = near_water, DW = DW,
 }
 
 -- Ores with a biome list (MTG's dirt blobs: only where dirt is the
@@ -968,6 +1020,8 @@ local function generate(vm, minp, maxp)
 	local hsx = sx / 2
 	local sxw = hsx * (sy / 2 + 1)
 
+	if K.tinting then K.near_water(sx, sz, bx, bz) end
+
 	-- 4. Terrain fill.
 	local ci = 0
 	local nadd = 0
@@ -1118,7 +1172,7 @@ local function generate(vm, minp, maxp)
 				-- palette index: 32 steps of moisture (hot country needs
 				-- more rain to stay green) by 8 of heat, dithered so the
 				-- steps do not show as lines
-				local hm = hum - (heat > 55 and (heat - 55) * 0.5 or 0)
+				local hm = hum - (heat > 55 and (heat - 55) * 0.5 or 0) + K.DW[ci]
 				local mb = floor((hm - 10) * 0.5 + rnd(z, x, 92) - 0.5)
 				local hb = floor(heat * 0.08 + rnd(x, z, 91) - 0.5)
 				mb = mb < 0 and 0 or mb > 31 and 31 or mb

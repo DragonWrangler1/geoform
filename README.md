@@ -562,7 +562,9 @@ heat, where moisture is humidity less a share of the heat above 55, as
 hot country needs more rain to stay green). The mapgen sets each grass
 node's param2 from the heat and humidity where it stands, so grass goes
 from lush green through gold to pale straw with the climate, and green
-and dry grass blend where their biomes meet. Grass that spreads or is
+and dry grass blend where their biomes meet. Grass is greener for a few
+nodes along lakes and rivers (only its colour changes, not the biome).
+Grass that spreads or is
 placed later takes the colour of the grass next to it.
 
 The palette has its own trees, 79 schematic files in `schematics/`
