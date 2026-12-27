@@ -82,6 +82,8 @@ local pre_geology = wconf:get("grid_x_size") ~= nil and wconf:get("geology") == 
 local pre_wetlands = wconf:get("grid_x_size") ~= nil and wconf:get("wetlands") == nil
 local pre_atolls = wconf:get("grid_x_size") ~= nil and wconf:get("atolls") == nil
 local pre_glaciers = wconf:get("grid_x_size") ~= nil and wconf:get("glaciers") == nil
+-- Worlds made before the province ores keep the game's full scattered ores.
+local pre_province_ores = wconf:get("grid_x_size") ~= nil and wconf:get("scattered_ore_share") == nil
 local pre_mesas = wconf:get("grid_x_size") ~= nil and wconf:get("mesas") == nil
 local pre_winding = wconf:get("grid_x_size") ~= nil and wconf:get("winding_slots") == nil
 local pre_coast = wconf:get("grid_x_size") ~= nil and wconf:get("land_coast_climate") == nil
@@ -134,6 +136,10 @@ local S = {
 	biome_defaults = setting("biome_defaults", not pre_biome_defaults, pre_biome_defaults),
 	-- bedrock layers and ore veins that follow the plate history
 	geology = setting("geology", not pre_geology, pre_geology),
+	-- with geology, the share of the game's own scattered metal ores (and
+	-- coal) that is kept, so the province veins decide where ore is
+	scattered_ore_share = setting("scattered_ore_share", pre_province_ores and 1 or 0.25,
+		pre_province_ores),
 	-- river deltas, and marshes on floodplains, low coasts and deltas
 	wetlands = setting("wetlands", not pre_wetlands, pre_wetlands),
 	delta_share = setting("delta_share", 0.5),
@@ -454,6 +460,32 @@ core.register_on_mods_loaded(function()
 	end
 	core.ipc_set("geoform:schematics", handles)
 	core.ipc_set("geoform:schematic_sizes", sizes)
+
+	-- Autumn copies (biome palette): each schematic with broadleaf leaves
+	-- that turn is registered again once per autumn colour.
+	local autumn = {}
+	if geoform.autumn then
+		for key, def in pairs(core.registered_decorations) do
+			local schem = def.deco_type == "schematic" and def.schematic
+			local t = schem and (type(schem) == "string" and core.read_schematic(schem, {}) or schem)
+			if type(t) == "table" and t.data then
+				local base
+				for _, n in ipairs(t.data) do
+					if geoform.autumn[n.name] then base = n.name break end
+				end
+				if base then
+					local list = {}
+					for _, variant in ipairs(geoform.autumn[base]) do
+						local rep = table.copy(def.replacements or {})
+						rep[base] = variant
+						list[#list + 1] = core.register_schematic(table.copy(t), rep)
+					end
+					autumn[tostring(key)] = list
+				end
+			end
+		end
+	end
+	core.ipc_set("geoform:autumn_schematics", autumn)
 end)
 
 -- Ores a game ties to biomes are placed everywhere under a Lua mapgen
@@ -566,3 +598,42 @@ dofile(modpath .. "/giants.lua")
 dofile(modpath .. "/quakes.lua")
 -- Cloud base above the hills, a third of the way up the tallest summit.
 dofile(modpath .. "/clouds.lua")
+
+-- With geology, ore follows the rock provinces: the game's own scattered
+-- ores of the kinds the province veins place (coal and the metals) are
+-- thinned to scattered_ore_share, so a few are found anywhere but the
+-- rich ground is where the veins are.
+local VEIN_ORES = {}
+for _, n in ipairs({"coal", "iron", "copper", "tin", "gold", "mese", "diamond"}) do
+	VEIN_ORES["default:stone_with_" .. n] = true
+	VEIN_ORES["mcl_core:stone_with_" .. n] = true
+end
+VEIN_ORES["mcl_copper:stone_with_copper"] = true
+VEIN_ORES["mcl_core:stone_with_redstone"] = true
+VEIN_ORES["mcl_core:stone_with_lapis"] = true
+core.register_on_mods_loaded(function()
+	local share = S.scattered_ore_share
+	if not S.geology or share >= 1 then return end
+	local ores, n, keys = {}, 0, {}
+	-- (in registration order: where ores overlap, the later one wins)
+	for k in pairs(core.registered_ores) do keys[#keys + 1] = k end
+	table.sort(keys, function(a, b)
+		if type(a) == type(b) then return a < b end
+		return type(a) == "number"
+	end)
+	for _, k in ipairs(keys) do
+		local d = table.copy(core.registered_ores[k])
+		if VEIN_ORES[d.ore] and (d.ore_type == "scatter" or d.ore_type == "blob")
+				and d.clust_scarcity then
+			if share <= 0 then d = nil
+			else d.clust_scarcity = math.floor(d.clust_scarcity / share) end
+			n = n + 1
+		end
+		if d then ores[#ores + 1] = d end
+	end
+	if n == 0 then return end
+	core.clear_registered_ores()
+	for _, d in ipairs(ores) do core.register_ore(d) end
+	core.log("action", ("[geoform] Province ores: %d of the game's scattered ores thinned to %d%%")
+		:format(n, math.floor(share * 100 + 0.5)))
+end)

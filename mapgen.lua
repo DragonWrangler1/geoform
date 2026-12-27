@@ -251,15 +251,28 @@ local deco_ready = false
 -- grass colour (palette index) per column, and the grass nodes coloured
 -- that way (biome palette, palette.lua)
 local TINT, TID = {}, {}
+-- heat per column (biome palette), and the treeline settings
+local HEATC, TREELINE = {}, {}
+-- snow nodes, and the ground that turns to dirt with snow under it
+local SNOWC = {}
 
 local function compile_decorations()
 	deco_ready = true
+	for k, n in pairs({snow = "default:snow", dsnow = "default:dirt_with_snow"}) do
+		if core.registered_nodes[n] then SNOWC[k] = core.get_content_id(n) end
+	end
+	for _, n in ipairs({"default:dirt_with_coniferous_litter", "default:dirt_with_rainforest_litter",
+			"default:dirt"}) do
+		if core.registered_nodes[n] then SNOWC[core.get_content_id(n)] = true end
+	end
 	for _, n in ipairs(core.ipc_get("geoform:grass_tint") or {}) do
 		if core.registered_nodes[n] then TID[core.get_content_id(n)] = true end
 	end
 	if not DECORATE then return end
 	local handles = core.ipc_get("geoform:schematics") or {}
 	local ssizes = core.ipc_get("geoform:schematic_sizes") or {}
+	local saut = core.ipc_get("geoform:autumn_schematics") or {}
+	for k, v in pairs(core.ipc_get("geoform:treeline") or {}) do TREELINE[k] = v end
 	-- biome control: decoration height limits follow the biomes'
 	local RB, RBI, BIOC = core.ipc_get("geoform:biomes"), nil, nil
 	if RB then
@@ -357,6 +370,8 @@ local function compile_decorations()
 				end
 				c.rotation = d.rotation or "0"
 				c.offset = d.place_offset_y or 0
+				c.autumn = saut[tostring(e.key)]
+				c.krumm = d.name == "geoform:krummholz"
 				local f = {}
 				if flags.place_center_x then f[#f + 1] = "place_center_x" end
 				if flags.place_center_y then f[#f + 1] = "place_center_y" end
@@ -490,6 +505,7 @@ local function near_water(sx, sz, bx, bz)
 	end
 end
 local TOP, BIO, WL, CARVED = {}, {}, {}, {}
+
 local dbuf, p2buf, p2q = {}, {}, {}
 local schem_q = {}
 -- Trees at least this tall (schematic rows) that do not fit in the
@@ -504,6 +520,84 @@ local SEEDF = T.noise_offset and (T.noise_offset % 100003 + 13.37) or
 local function rnd(x, z, k)
 	local v = sin(x * 12.9898 + z * 78.233 + k * 37.719 + SEEDF) * 43758.5453
 	return v - floor(v)
+end
+
+-- Which schematic a tree decoration places at a column (biome palette):
+-- false where it thins out towards the treeline, an autumn copy in cool
+-- country, else its own schematic.
+local function tree_choice(c, ci, x, z)
+	local heat = HEATC[ci]
+	if not heat then return c.schem end
+	local tl = TREELINE
+	if tl.lo then
+		if c.krumm then
+			-- krummholz: only in the band at the treeline, thickest mid-band
+			local mid = (tl.klo + tl.khi) * 0.5
+			local f = 1 - math.abs(heat - mid) / ((tl.khi - tl.klo) * 0.5)
+			if f <= 0 or rnd(x, z, 63) > f then return false end
+		elseif c.sy and c.sy >= tl.tall then
+			local f = (heat - tl.lo) / (tl.hi - tl.lo)
+			if f < 1 and rnd(x, z, 64) > f then return false end
+		end
+	end
+	local aut = c.autumn
+	if aut then
+		-- more trees turn the colder it is: none at heat 62, all at 42
+		local p = (62 - heat) / 20
+		if p > 0 and rnd(z, x, 65) < p then
+			return aut[1 + math.floor(rnd(x, z, 66) * #aut)]
+		end
+	end
+	return c.schem
+end
+
+-- Value noise, 0..1, on a lattice of `cell` nodes (patchy snow).
+local function vnoise(x, z, cell, k)
+	local fx, fz = x / cell, z / cell
+	local x0, z0 = math.floor(fx), math.floor(fz)
+	local tx, tz = fx - x0, fz - z0
+	tx, tz = tx * tx * (3 - 2 * tx), tz * tz * (3 - 2 * tz)
+	local a, b = rnd(x0, z0, k), rnd(x0 + 1, z0, k)
+	local c, d = rnd(x0, z0 + 1, k), rnd(x0 + 1, z0 + 1, k)
+	return (a + (b - a) * tx) * (1 - tz) + (c + (d - c) * tx) * tz
+end
+
+-- Snow by climate (biome palette): patchy from heat 34 down, full below
+-- 24 (heat after the drop with altitude), more on slopes facing north.
+-- Lies on open ground and grass, which it covers; the soil under it turns
+-- to dirt with snow.
+local function snow_pass(data, minp, maxp, emax, ex, ey, ez, ystride, zstride, sx, sz)
+	local c_snow, c_dsnow = SNOWC.snow, SNOWC.dsnow
+	if not c_snow then return end
+	local ci = 0
+	for z = minp.z, maxp.z do
+		for x = minp.x, maxp.x do
+			ci = ci + 1
+			local top, heat = TOP[ci], HEATC[ci]
+			if heat and heat < 34 and top >= minp.y - 1 and top < emax.y and WL[ci] <= top then
+				-- north-facing slopes (ground falling towards +z) are colder
+				local zn = z < maxp.z and TOP[ci + sx] or top
+				local zs = z > minp.z and TOP[ci - sx] or top
+				local a = (zn - zs) * 1.5
+				heat = heat + (a > 8 and 8 or a < -8 and -8 or a)
+				local p = (34 - heat) / 10
+				if p > 0 and vnoise(x, z, 7, 71) * 0.8 + rnd(x, z, 72) * 0.2 < p then
+					local v = (z - ez) * zstride + (x - ex) + 1 + (top - ey) * ystride
+					local u = v + ystride
+					local cu = data[u]
+					if cu == c_air or TID[cu] then
+						local cv = data[v]
+						if TID[cv] or SNOWC[cv] == true then
+							data[v] = c_dsnow or cv
+							data[u] = c_snow
+						elseif cv ~= c_air and cv ~= c_snow and cv ~= c_dsnow then
+							data[u] = c_snow
+						end
+					end
+				end
+			end
+		end
+	end
 end
 
 local chunk_stamp = 0
@@ -816,6 +910,7 @@ local K = {
 	schem_q = schem_q, p2buf = p2buf, GEOL = GEOL, GPROV = GPROV, GOFF = GOFF, STONE1 = STONE1,
 	FEAT = FEAT, COLF = COLF, slot_undercut = slot_undercut, slot_open = slot_open,
 	c_sand = c_sand, TINT = TINT, TID = TID, near_water = near_water, DW = DW,
+	HEATC = HEATC, tree_choice = tree_choice, snow_pass = snow_pass,
 }
 
 -- Ores with a biome list (MTG's dirt blobs: only where dirt is the
@@ -1179,6 +1274,7 @@ local function generate(vm, minp, maxp)
 				hb = hb < 0 and 0 or hb > 7 and 7 or hb
 				local t = mb * 8 + hb
 				K.TINT[ci] = t == 0 and 1 or t
+				K.HEATC[ci] = heat
 			end
 
 			if ylim >= y0 then
@@ -1414,6 +1510,8 @@ local function generate(vm, minp, maxp)
 											end
 											v = v + ystride
 										end
+									elseif ok and c.sy and K.tinting and not K.tree_choice(c, ci, x, z) then
+										-- thinned out towards the treeline (biome palette)
 									elseif ok and c.sy and base_y + c.offset + c.sy > emax.y
 											and not c.flags:find("place_center_y") then
 										-- would stick out of the top of the generated
@@ -1438,6 +1536,7 @@ local function generate(vm, minp, maxp)
 										if not q then q = {pos = {}}; schem_q[nq] = q end
 										q.pos.x, q.pos.y, q.pos.z = x, base_y + 1 + c.offset, z
 										q.c = c
+										q.schem = K.tinting and K.tree_choice(c, ci, x, z) or c.schem
 									end
 								end
 							end
@@ -1465,6 +1564,9 @@ local function generate(vm, minp, maxp)
 	if PROFILE then lap(5) end
 	if K.GEOL and minp.y <= top_max then
 		K.GEOL.veins(data, emin, ystride, zstride, minp, maxp, top_max)
+	end
+	if K.tinting and minp.y <= top_max + 1 then
+		K.snow_pass(data, minp, maxp, emax, ex, ey, ez, ystride, zstride, sx, sz)
 	end
 	-- Grass takes the colour of the climate it grows in.
 	if K.tinting and minp.y <= top_max + 1 then
@@ -1506,7 +1608,7 @@ local function generate(vm, minp, maxp)
 	for i = 1, nq do
 		local q = schem_q[i]
 		local c = q.c
-		core.place_schematic_on_vmanip(vm, q.pos, c.schem, c.rotation, nil, c.force, c.flags)
+		core.place_schematic_on_vmanip(vm, q.pos, q.schem or c.schem, c.rotation, nil, c.force, c.flags)
 	end
 	if GIANTS[1] then
 		core.save_gen_notify("geoform:giants", GIANTS)

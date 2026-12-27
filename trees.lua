@@ -665,6 +665,51 @@ local function pine_small(seed)
 	return g.schematic()
 end
 
+-- krummholz: a spruce at the treeline, stunted and sheared by the wind
+-- into a low mat that streams away downwind (+x), with a short flag of a
+-- crown leaning the same way
+local function pine_krumm(seed, snowy)
+	local r = PcgRandom(seed)
+	local g = grid(PINE)
+	local h = r:next(3, 5)
+	local lean = r:next(1, 2)
+	limb(g, 0, -BELOW, 0, 0, 1, 0)
+	limb(g, 0, 1, 0, lean, h, 0)
+	-- the mat: wide and low, cut off on the windward side
+	local mr = r:next(28, 36) / 10
+	for y = 1, 2 do
+		local rad = y == 1 and mr or mr * 0.7
+		local cx = y * 0.5
+		local ir = math.ceil(rad) + 1
+		for dx = -ir, ir do
+			for dz = -ir, ir do
+				local ex, ez = (dx - cx) / 1.35, dz
+				local d = math.sqrt(ex * ex + ez * ez)
+				if d <= rad and dx >= -2 + y and (d < rad - 0.8 or r:next(0, 99) < 65) then
+					g.set(dx, y, dz, "leaf")
+				end
+			end
+		end
+	end
+	-- the flag: a few needles round the leaning top
+	for y = 3, h + 1 do
+		local cx = lean * (y - 1) / h
+		local rad = y > h and 0.6 or 1.3
+		for dx = -2, 2 do
+			for dz = -2, 2 do
+				local d = math.sqrt((dx - cx) ^ 2 + dz * dz)
+				if d <= rad and dx >= math.floor(cx) - 1 and (d < 0.9 or r:next(0, 99) < 70) then
+					g.set(dx, y, dz, "leaf")
+				end
+			end
+		end
+	end
+	-- wood under the mat, downwind, so no needle is out of reach
+	limb(g, 0, 1, 0, math.floor(mr) + 1, 1, 0)
+	if snowy then snow(g, r) end
+	return g.schematic()
+end
+
 local function pine_scots(seed)
 	local r = PcgRandom(seed)
 	local g = grid(PINE)
@@ -733,6 +778,8 @@ function T.build()
 			small = many(4, 9600, pine_small),
 			old = many(4, 9650, pine_old),
 			oldsnowy = many(3, 9680, pine_old, true),
+			krumm = many(4, 9750, pine_krumm),
+			krummsnowy = many(3, 9780, pine_krumm, true),
 		},
 	}
 end

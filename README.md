@@ -336,7 +336,9 @@ Bedrock and ores (`geology`; off in worlds made before it existed):
   belts, where erosion has brought the deep crust closer to the surface;
   copper and obsidian in rifts; gold, obsidian and mese around volcanoes;
   coal and bog iron in basins. A vein only replaces rock, never soil,
-  water or cave air.
+  water or cave air. The game's own scattered ores of those kinds are
+  thinned to `scattered_ore_share` (a quarter by default), so a little ore
+  is found anywhere but the rich ground is where the veins are.
 - Only rocks and ores the game has are used, so it works with Minetest
   Game, Mineclonia and others. It costs no measurable mapgen time.
 
@@ -562,14 +564,24 @@ heat, where moisture is humidity less a share of the heat above 55, as
 hot country needs more rain to stay green). The mapgen sets each grass
 node's param2 from the heat and humidity where it stands, so grass goes
 from lush green through gold to pale straw with the climate, and green
-and dry grass blend where their biomes meet. Dry dirt (and everything drawn with
+and dry grass blend where their biomes meet. Cool country turns: the colder it is, the more of the broadleaf trees
+show autumn colours, one colour per tree (aspen and birch gold or amber,
+apple trees orange, red or amber), from none at heat 62 to all at 42.
+Towards the treeline (heat after the drop with altitude) the full-sized
+trees thin out between heat 40 and 30, and low, wind-sheared krummholz
+spruce takes over in the band from 24 to 40. Snow lies by climate rather
+than by biome: patchy from heat 34 down and complete below 24, heavier on
+slopes facing north, covering grass and turning the soil under it to
+dirt with snow.
+
+Dry dirt (and everything drawn with
 it, such as dry soil) is recoloured from orange tan to a muted loam brown. The rainforest and coniferous
 forest floors have bare grassy patches among the litter. Grass is greener for a few
 nodes along lakes and rivers (only its colour changes, not the biome).
 Grass that spreads or is
 placed later takes the colour of the grass next to it.
 
-The palette has its own trees, 79 schematic files in `schematics/`
+The palette has its own trees, 86 schematic files in `schematics/`
 (`<species>_<form>_<n>.mts`, made by `trees.lua`; its `export()` writes
 them again after a change, and a new file following the naming is used
 automatically):

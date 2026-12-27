@@ -249,6 +249,14 @@ function P.register(sea)
 	grove("pine_old", {LITTER}, {"coniferous_forest"}, noise(0.0006, 0.0015, 250, 16, 3, 0.66))
 	grove("pine_old", {LITTER}, {"boreal_forest"}, noise(0.0002, 0.0008, 250, 17, 3, 0.66))
 	grove("pine_oldsnowy", {SNOWY}, {"snowy_taiga"}, noise(0.0002, 0.0008, 250, 18, 3, 0.66))
+	-- treeline krummholz (the mapgen keeps it to the cold edge of the
+	-- forest, where it thins out the full-sized trees; decoration name
+	-- geoform:krummholz). Wind-sheared towards the east.
+	local KRUMM = {name = "geoform:krummholz", rotation = "0"}
+	grove("pine_krumm", {LITTER, "default:permafrost_with_moss"}, {"boreal_forest", "tundra"},
+		0.03, KRUMM)
+	grove("pine_krummsnowy", {SNOWY, "default:permafrost_with_stones"}, {"snowy_taiga", "tundra"},
+		0.03, KRUMM)
 	grove("pine_snowy", {SNOWY}, {"snowy_taiga"}, noise(0.008, 0.03, 250, 2, 3, 0.66))
 	grove("pine_spruce", {LITTER}, {"boreal_forest", "coniferous_forest"},
 		noise(0.010, 0.048, 250, 2, 3, 0.66))
@@ -554,9 +562,61 @@ function P.tint()
 	end
 end
 
+-- Autumn: leaf colours for the broadleaf trees, used by the mapgen for
+-- trees in cool country (the colder, the more of them turn), one colour
+-- per tree. Aspen and birch turn gold, the apple trees orange and red.
+local AUTUMN = {
+	["default:leaves"] = {{"orange", -76, 70, 12}, {"red", -98, 80, 8}, {"amber", -64, 60, 14}},
+	["default:aspen_leaves"] = {{"gold", -40, 25, 8}, {"amber", -54, 30, 4}},
+}
+local AUTUMN_TRUNKS = {["default:leaves"] = "default:tree",
+	["default:aspen_leaves"] = "default:aspen_tree"}
+
+function P.autumn()
+	local out = {}
+	for base, colours in pairs(AUTUMN) do
+		local def = core.registered_nodes[base]
+		if def then
+			local list, short = {}, base:match(":(.+)$")
+			for _, c in ipairs(colours) do
+				local name = "geoform:" .. short .. "_" .. c[1]
+				local mod = ("^[hsl:%d:%d:%d"):format(c[2], c[3], c[4])
+				local nd = table.copy(def)
+				nd.description = def.description
+				nd.tiles, nd.special_tiles = {}, nil
+				for i, t in ipairs(def.tiles) do
+					nd.tiles[i] = type(t) == "string" and t .. mod or t
+				end
+				if def.special_tiles then
+					nd.special_tiles = {}
+					for i, t in ipairs(def.special_tiles) do
+						nd.special_tiles[i] = type(t) == "string" and t .. mod or t
+					end
+				end
+				nd.groups = table.copy(def.groups or {})
+				nd.groups.not_in_creative_inventory = 1
+				nd.drop = def.drop or base
+				nd.name, nd.mod_origin, nd.type = nil, nil, nil
+				core.register_node(":" .. name, nd)
+				list[#list + 1] = name
+			end
+			if default and default.register_leafdecay then
+				default.register_leafdecay({trunks = {AUTUMN_TRUNKS[base]}, leaves = list, radius = 3})
+			end
+			out[base] = list
+		end
+	end
+	return out
+end
+
 -- Replace Minetest Game's biomes and the decorations tied to them.
 function P.apply(sea)
 	P.tint()
+	geoform.autumn = P.autumn()
+	-- trees thin out towards the treeline (heat, after the drop with
+	-- altitude): full-sized trees fade out from heat 40 to 30, krummholz
+	-- grows from 24 to 40, thickest around 32
+	core.ipc_set("geoform:treeline", {lo = 30, hi = 40, tall = 9, klo = 24, khi = 40})
 	local keep = {}
 	for key, def in pairs(core.registered_decorations) do
 		local bl = def.biomes

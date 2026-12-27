@@ -323,6 +323,13 @@ geoform_biome_palette (Geoform biome palette) bool false
 # the game has; sandstone and desert rock only under their own biomes.
 # (Off in worlds made before this existed.)
 geoform_geology (Bedrock and ores from the plate history) bool true
+# With geology, the share of the game's own scattered ores of the kinds the
+# province veins place (coal, iron, copper, tin, gold, mese, diamond) that
+# is kept. Lower values leave more of the ore to the veins, so it follows
+# the rock: coal in basins, metals in mountain belts, gold and diamonds in
+# old worn-down belts. 1 keeps all of them. Set before the world is first
+# started; worlds made before this setting keep 1.
+geoform_scattered_ore_share (Share of the game's scattered ores kept) float 0.25 0 1
 # Wetlands: some large rivers build a delta, a fan of low land, out over
 # the shallow sea at their mouth, crossed by branching channels. Low flat
 # ground beside large rivers, low coastal flats and deltas in humid
