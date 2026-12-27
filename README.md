@@ -501,7 +501,10 @@ shrubland, temperate forest or rainforest, hot desert, savanna, tropical
 dry forest or rainforest. On a test planet with all of these, each biome's
 point is the centre of its share of the zone it stands for. Ethereal's
 fantasy biomes share the zone they look like at a lower weight (a smaller
-share). On that planet 86% (Minetest Game) and 88% (Ethereal) of the land
+share). Coniferous forest shares temperate forest and temperate rainforest
+with deciduous forest and takes their cool, wet side, so it grows on wet
+coasts and on the higher ground of forested hills. On that planet 85%
+(Minetest Game) and 89% (Ethereal) of the land
 gets a biome of the right zone, against 69% and 64% with the games'
 own points.
 
