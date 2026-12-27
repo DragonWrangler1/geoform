@@ -248,8 +248,15 @@ local function flagset(v)
 end
 
 local deco_ready = false
+-- grass colour (palette index) per column, and the grass nodes coloured
+-- that way (biome palette, palette.lua)
+local TINT, TID = {}, {}
+
 local function compile_decorations()
 	deco_ready = true
+	for _, n in ipairs(core.ipc_get("geoform:grass_tint") or {}) do
+		if core.registered_nodes[n] then TID[core.get_content_id(n)] = true end
+	end
 	if not DECORATE then return end
 	local handles = core.ipc_get("geoform:schematics") or {}
 	local ssizes = core.ipc_get("geoform:schematic_sizes") or {}
@@ -756,7 +763,7 @@ local K = {
 	DECOS = DECOS, DLIST = DLIST, deco_stamp = deco_stamp, deco_nbuf = deco_nbuf, rnd = rnd, p2q = p2q,
 	schem_q = schem_q, p2buf = p2buf, GEOL = GEOL, GPROV = GPROV, GOFF = GOFF, STONE1 = STONE1,
 	FEAT = FEAT, COLF = COLF, slot_undercut = slot_undercut, slot_open = slot_open,
-	c_sand = c_sand,
+	c_sand = c_sand, TINT = TINT, TID = TID,
 }
 
 -- Ores with a biome list (MTG's dirt blobs: only where dirt is the
@@ -827,6 +834,7 @@ local function generate(vm, minp, maxp)
 		= K.schem_q, K.p2buf, K.GPROV, K.GOFF, K.STONE1
 	local GPAL, GPLEN = K.GEOL and K.GEOL.PAL, K.GEOL and K.GEOL.PLEN
 	if not deco_ready then compile_decorations() end
+	K.tinting = next(K.TID) ~= nil
 
 	local sx, sy, sz = maxp.x - minp.x + 1, maxp.y - minp.y + 1, maxp.z - minp.z + 1
 	local bx, bz = sx + 2 * BD, sz + 2 * BD
@@ -1106,6 +1114,18 @@ local function generate(vm, minp, maxp)
 			if ylim > y1 then ylim = y1 end
 
 			TOP[ci], BIO[ci], WL[ci], CARVED[ci] = top, b, wl, false
+			if K.tinting then
+				-- palette index: 32 steps of moisture (hot country needs
+				-- more rain to stay green) by 8 of heat, dithered so the
+				-- steps do not show as lines
+				local hm = hum - (heat > 55 and (heat - 55) * 0.5 or 0)
+				local mb = floor((hm - 10) * 0.5 + rnd(z, x, 92) - 0.5)
+				local hb = floor(heat * 0.08 + rnd(x, z, 91) - 0.5)
+				mb = mb < 0 and 0 or mb > 31 and 31 or mb
+				hb = hb < 0 and 0 or hb > 7 and 7 or hb
+				local t = mb * 8 + hb
+				K.TINT[ci] = t == 0 and 1 or t
+			end
 
 			if ylim >= y0 then
 				local vi = (z - ez) * zstride + (y0 - ey) * ystride + (x - ex) + 1
@@ -1391,6 +1411,28 @@ local function generate(vm, minp, maxp)
 	if PROFILE then lap(5) end
 	if K.GEOL and minp.y <= top_max then
 		K.GEOL.veins(data, emin, ystride, zstride, minp, maxp, top_max)
+	end
+	-- Grass takes the colour of the climate it grows in.
+	if K.tinting and minp.y <= top_max + 1 then
+		local TINT, TID = K.TINT, K.TID
+		ci = 0
+		for z = minp.z, maxp.z do
+			for x = minp.x, maxp.x do
+				ci = ci + 1
+				local top = TOP[ci]
+				if top >= minp.y - 1 and top < emax.y then
+					local v = (z - ez) * zstride + (x - ex) + 1 + (top - ey) * ystride
+					if TID[data[v]] then
+						np2 = np2 + 2
+						p2q[np2 - 1], p2q[np2] = v, TINT[ci]
+					end
+					if TID[data[v + ystride]] then
+						np2 = np2 + 2
+						p2q[np2 - 1], p2q[np2] = v + ystride, TINT[ci]
+					end
+				end
+			end
+		end
 	end
 	vm:set_data(data)
 	-- param2 is only read/written when this chunk actually needs it.

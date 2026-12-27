@@ -414,47 +414,105 @@ function P.register(sea)
 	end
 end
 
--- Grass textures: Minetest Game's grass and dry grass (the dirt tops and
--- sides and the grass plants) recoloured, shipped as geoform_*.png.
-local GRASS_NODES = {"default:dirt_with_grass", "default:dirt_with_grass_footsteps",
-	"default:dirt_with_dry_grass", "default:dry_dirt_with_dry_grass"}
+-- Grass coloured by climate: dirt with grass, both dry grass dirts and
+-- the grass and dry grass plants share greyscale textures and one palette
+-- (textures/geoform_grass_palette.png, moisture and heat steps). The
+-- mapgen sets each grass node's param2 from the heat and humidity where
+-- it stands, so green grass fades through gold into straw with the
+-- climate and the grass biomes blend into each other. Grass made later
+-- (spreading, placed by a player) takes the colour of the grass next to
+-- it.
+local PALETTE = "geoform_grass_palette.png"
+local DIRTS = {
+	["default:dirt_with_grass"] = {"default_dirt.png", "#5a8c38"},
+	["default:dirt_with_grass_footsteps"] = {"default_dirt.png", "#5a8c38", "^default_footprint.png"},
+	["default:dirt_with_dry_grass"] = {"default_dirt.png", "#b09460"},
+	["default:dry_dirt_with_dry_grass"] = {"default_dry_dirt.png", "#b09460"},
+}
+local PLANTS = {}
 for i = 1, 5 do
-	GRASS_NODES[#GRASS_NODES + 1] = "default:grass_" .. i
-	GRASS_NODES[#GRASS_NODES + 1] = "default:dry_grass_" .. i
+	PLANTS["default:grass_" .. i] = "geoform_grass_tint_" .. i .. ".png"
+	PLANTS["default:dry_grass_" .. i] = "geoform_dry_grass_tint_" .. i .. ".png"
 end
+local TINTED = {}
+for n in pairs(DIRTS) do TINTED[n] = true end
+for n in pairs(PLANTS) do TINTED[n] = true end
 
-local function regrass(tex)
-	return (tex:gsub("default_(d?r?y?_?grass)", "geoform_%1"))
-end
-
-function P.retexture()
-	for _, name in ipairs(GRASS_NODES) do
-		local def = core.registered_nodes[name]
-		if def then
-			local tiles = {}
-			for i, t in ipairs(def.tiles or {}) do
-				if type(t) == "string" then
-					tiles[i] = regrass(t)
-				else
-					tiles[i] = table.copy(t)
-					if t.name then tiles[i].name = regrass(t.name) end
+local function neighbour_colour(pos)
+	local p = {x = 0, y = 0, z = 0}
+	for _, dy in ipairs({0, -1, 1}) do
+		for dz = -1, 1 do
+			for dx = -1, 1 do
+				if dx ~= 0 or dz ~= 0 or dy ~= 0 then
+					p.x, p.y, p.z = pos.x + dx, pos.y + dy, pos.z + dz
+					local n = core.get_node(p)
+					if TINTED[n.name] and n.param2 ~= 0 then return n.param2 end
 				end
 			end
-			local o = {tiles = tiles}
-			if def.inventory_image and def.inventory_image ~= "" then
-				o.inventory_image = regrass(def.inventory_image)
-			end
-			if def.wield_image and def.wield_image ~= "" then
-				o.wield_image = regrass(def.wield_image)
-			end
-			core.override_item(name, o)
 		end
 	end
+	return 0
+end
+
+local function take_colour(pos)
+	local node = core.get_node(pos)
+	if node.param2 ~= 0 then return end
+	local c = neighbour_colour(pos)
+	if c ~= 0 then
+		node.param2 = c
+		core.swap_node(pos, node)
+	end
+end
+
+local function chain(old)
+	if not old then return take_colour end
+	return function(pos, ...)
+		take_colour(pos)
+		return old(pos, ...)
+	end
+end
+
+local function retint(tex)
+	return (tex:gsub("default_(d?r?y?_?grass_%d)", "geoform_%1"))
+end
+
+function P.tint()
+	for name, d in pairs(DIRTS) do
+		local def = core.registered_nodes[name]
+		if def then
+			local dirt = {name = d[1], color = "white"}
+			core.override_item(name, {
+				paramtype2 = "color",
+				palette = PALETTE,
+				color = d[2],
+				tiles = {"geoform_grass_tint.png" .. (d[3] or ""), dirt, dirt},
+				overlay_tiles = {"", "", {name = "geoform_grass_tint_side.png", tileable_vertical = false}},
+				on_construct = chain(def.on_construct),
+			})
+		end
+	end
+	for name, tex in pairs(PLANTS) do
+		local def = core.registered_nodes[name]
+		if def then
+			-- inventory and wield images keep fixed colours
+			core.override_item(name, {
+				paramtype2 = "color",
+				palette = PALETTE,
+				tiles = {tex},
+				inventory_image = retint(def.inventory_image or ""),
+				wield_image = retint(def.wield_image or ""),
+				on_construct = chain(def.on_construct),
+			})
+		end
+	end
+	local names = {}
+	for n in pairs(TINTED) do names[#names + 1] = n end
+	core.ipc_set("geoform:grass_tint", names)
 end
 
 -- Replace Minetest Game's biomes and the decorations tied to them.
 function P.apply(sea)
-	P.retexture()
+	P.tint()
 	local keep = {}
 	for key, def in pairs(core.registered_decorations) do
 		local bl = def.biomes

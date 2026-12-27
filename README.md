@@ -554,10 +554,16 @@ are the centres of the zones on a test planet; there 90% of the land gets a
 biome of the right zone. The biomes are named `geoform:<name>`, so the
 world's `geoform_biomes.conf` can move them like any other.
 
-The palette also recolours Minetest Game's grass: dirt with grass and
-both dry grass dirts (tops and sides) and the grass and dry grass plants
-use `textures/geoform_*.png`, a cooler meadow green and a pale straw in
-place of the original lime and orange.
+The palette also colours Minetest Game's grass by climate, in the way of
+the luscious mod. Dirt with grass, both dry grass dirts and the grass and
+dry grass plants share greyscale textures and one 256-colour palette
+(`textures/geoform_grass_palette.png`: 32 steps of moisture by 8 of
+heat, where moisture is humidity less a share of the heat above 55, as
+hot country needs more rain to stay green). The mapgen sets each grass
+node's param2 from the heat and humidity where it stands, so grass goes
+from lush green through gold to pale straw with the climate, and green
+and dry grass blend where their biomes meet. Grass that spreads or is
+placed later takes the colour of the grass next to it.
 
 The palette has its own trees, 79 schematic files in `schematics/`
 (`<species>_<form>_<n>.mts`, made by `trees.lua`; its `export()` writes
