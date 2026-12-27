@@ -3,8 +3,10 @@
 A map generator that extends the idea of **mapgen_rivers** (Gaël de Sailly):
 the whole world is pregenerated on a coarse grid and shaped by simulated
 geological processes before any chunk is generated. mapgen_rivers has
-uplift, river erosion, hillslope diffusion and isostasy. This mod adds a
-**plate tectonics** model that decides *where* and *when* the land rises.
+uplift, river erosion, hillslope diffusion and isostasy. Geoform adds a
+**plate tectonics** model that decides *where* and *when* the land rises,
+a climate model, and a set of optional terrain features, as a modpack:
+the core map generator plus one mod per feature.
 
 ![A mountain lake with snowy peaks reflected in the water](screenshots/mountain_lake.jpg)
 
@@ -47,12 +49,13 @@ warmer climate.
 
 ## Installation
 
-Put this folder in your `mods` directory as `geoform`, enable the
-`geoform` mod for a **new** world and choose the `singlenode` mapgen (the
-mod switches to it if needed). The first start pregenerates the world grid, which takes
-about 40 s and a few GB of memory for the full ±30,000-node world. It
-works with Minetest Game and other games that register biomes; no other
-mods are required.
+Put this folder in your `mods` directory as `geoform`. For a **new**
+world, enable the modpack (or at least `geoform` and `geoform_plates`)
+and choose the `singlenode` mapgen (Geoform switches to it if needed).
+The first start pregenerates the world grid, which takes one to two
+minutes and up to about 9 GB of memory for the full ±30,000-node world.
+It works with Minetest Game and other games that register biomes; no
+mods outside the pack are required.
 
 Geoform is a modpack. The `geoform` mod is the map generator itself: it
 erodes a starting landscape into the world grid and builds the map from
@@ -106,39 +109,49 @@ finds the hooks in `geoform.mapgen`:
   chunk reaching the surface, after the ore veins and before the grass
   is coloured, with the chunk's node data, bounds and per-column ground
   height, water level and heat.
-- `geoform.mapgen.register_stream_pass(make, stage, order)`: `make(G)` returns
-  `fn(ctx)`, run inside the world grid's column generation at a stage:
-  `shores` (lake shores), `streams` (the default: lava creeks) or `relief`
-  (crags, then mesas), or `base` (the columns as first interpolated:
-  mesas); `order` sorts the passes of a stage. Register the same `make`
+- `geoform.mapgen.register_stream_pass(make, stage, order)`: `make(G)`
+  returns `fn(ctx)`, run inside the world grid's column generation at a
+  stage: `base` (the columns as first interpolated: mesas), `shores`
+  (lake shores), `streams` (the default: lava creeks) or `relief` (crags,
+  then mesas); `order` sorts the passes of a stage. Register the same `make`
   in the main environment with `geoform.register_stream_pass(make,
   stage, order)`, so the server's copy of the grid agrees.
+  `G.cell_map(name, bytes, signed)` reads a map that a pregeneration
+  step added to the grid.
 - `geoform.mapgen.register_bedrock(make)`: bedrock layers and ore veins
-  (geology); see `mapgen.lua` for what `make` returns. `G.cell_map(name, bytes, signed)` reads a map a
-  pregeneration step added to the grid.
+  (geology); see `geoform/mapgen.lua` for what `make` returns.
 - `geoform.mapgen.grid` is the world grid (`geoform/grid.lua`) and
   `geoform.mapgen.resolve(name)` a node's content id.
+
 What each `ctx` holds is in the comments in `geoform/mapgen.lua` and
 `geoform/grid.lua`.
-In the main environment, `geoform.register_pregen_step(name, stage, fn, order)`
-adds a grid feature (stages and what `fn` gets are described in
-`geoform/init.lua`), `geoform.world_setting(name, default)` reads a
-setting that is kept fixed per world, and `geoform.schematic_table(def)` and
-`geoform.schematic_variants(t, replacements, key)` register copies of a
-decoration's schematic in the same fixed variants Geoform uses.
-In the main environment, `geoform.register_biome_set(fn)` runs `fn` once
-all mods are loaded, before Geoform's biome control reads the biomes (how
-`geoform_palette` replaces them), and `geoform.palette_applied` is true
-once the palette has replaced the game's biomes (a mod that depends on
-`geoform_palette` can check it in its own `on_mods_loaded`).
+
+In the main environment (all described in `geoform/init.lua`):
+- `geoform.register_pregen_step(name, stage, fn, order)` adds a grid
+  feature at a stage of pregeneration (`landscape`, `maps`, `climate`).
+- `geoform.register_terrain_source(source)` provides the starting
+  landscape (`geoform_plates`), and `geoform.register_climate_model(model)`
+  the climate (`geoform_climate`); one of each.
+- `geoform.world_setting(name, default)` reads a setting that is kept
+  fixed per world.
+- `geoform.schematic_table(def)` and `geoform.schematic_variants(t,
+  replacements, key)` register copies of a decoration's schematic in the
+  same fixed variants Geoform uses.
+- `geoform.register_biome_set(fn)` runs `fn` once all mods are loaded,
+  before Geoform's biome control reads the biomes (how `geoform_palette`
+  replaces them); `geoform.palette_applied` is true once the palette has
+  replaced the game's biomes (a mod that depends on `geoform_palette` can
+  check it in its own `on_mods_loaded`).
+- `geoform.plate_phase()` (with `geoform_plates`): where the world is in
+  the plate cycle, as a description and the fraction of the cycle gone.
 
 ## How a world is made
 
-1. **Plates and their history.** The seed is the plate
-   time, not a random key, and the plates never stop moving:
+1. **Plates and their history** (`geoform_plates`). The seed is the
+   plate time, not a random key, and the plates never stop moving:
    - Seed 0 is one supercontinent with no plates inside it. It rifts at
      once into two to four pieces, and from then on the history is
-     simulated (`history.lua`), 20 seeds per step.
+     simulated (`geoform_plates/history.lua`), 20 seeds per step.
    - **The plate cycle** (`cycle_length`, 2000 seeds): from 0 to 1000 the
      continents spread out, away from each other and towards the poles,
      and the big ones rift again into subcontinents, some of which
@@ -281,11 +294,12 @@ grid, in under 1 s; without it rain is even and biomes follow the game's
 heat/humidity noise, and marshes, crags and salt lakes lose their climate
 cues):
 - **Rain:** moist air comes off the sea with the prevailing wind. It
-  blows from the west, towards the east (`westerlies`), and a second, weaker flow brings
-  moisture from the equator side and the west: from the south-west north
+  blows from the west, towards the east (`westerlies`), and a second,
+  weaker flow brings moisture from the equator side and the west: from the south-west north
   of Z 0, from the north-west south of it; towards the poles, more and
-  more also from the polar seas (north in the north, south in the south). (With `westerlies` off: one wind,
-  random per world or set by `geoform_wind_direction`.) Air rising over
+  more also from the polar seas (north in the north, south in the south).
+  (With `westerlies` off: one wind, random per world or set by
+  `geoform_wind_direction`.) Air rising over
   terrain rains heavily, so windward coasts and slopes are wet. Sinking air
   on lee slopes stays dry, so ranges and volcanoes cast rain shadows, and
   land far downwind from the sea is drier.
@@ -297,11 +311,9 @@ cues):
   both the north and south edges (the poles). The game's heat/humidity
   noise only adds small local variation, so biomes follow the land, with
   deserts in rain shadows and forests on wet slopes.
-- **Coasts**:
-  the climate model counts the sea as humid, and biome climate blends
-  between grid points 30 nodes apart, so every hot coast and river mouth
-  used to get a strip of rainforest and savanna, deserts included. Now
-  the sea near land takes the humidity of the nearest land: a desert
+- **Coasts:** the sea near land takes the humidity of the nearest land
+  (biome climate blends between grid points 30 nodes apart, and a humid
+  sea would put a strip of rainforest on every hot coast): a desert
   reaches the water as desert (sand beaches, desert sea floor), and wet
   tropical coasts stay jungle.
 - A biome that names no ground nodes is bare stone, as in the engine's own
@@ -325,8 +337,8 @@ Landforms away from plate boundaries:
   entering lakes keep their water near the shore. A slot canyon's
   floor always drains: it comes up to meet the river or lake it joins,
   never cuts below it, and has no closed hollows.
-- **Winding slot canyons** (`winding_slots`): slot canyons wander from side to side in tight bends, pinch
-  down to a node or two and open into wider chambers. Their walls are
+- **Winding slot canyons** (`winding_slots`): slot canyons wander from
+  side to side in tight bends, pinch down to a node or two and open into wider chambers. Their walls are
   undercut in a bell shape, narrow at the rim and wider below, fluted
   with thin ledges, and in places the rim leans out over the slot. A
   slot never cuts below the water its wash drains into (found by following
@@ -363,8 +375,9 @@ capped at its banks, and streams sit one node below them, so water that
 cascades down a step stays in the channel. Water flows after generation,
 so steep steps become small cascades. Streams also cut down to the
 water they flow into, at most one node per column: a creek meeting a
-deeper river cuts a gully through the bank instead of dropping off it. Overhangs fade out within about 8
-nodes of rivers and lakes, so banks stay where the channel was carved.
+deeper river cuts a gully through the bank instead of dropping off it.
+Overhangs fade out within about 8 nodes of rivers and lakes, so banks
+stay where the channel was carved.
 
 Geology reaches the blocks:
 - Volcanic provinces use basalt when the game has one (MineClone's basalt,
@@ -737,6 +750,15 @@ Selecting a waypoint in the list picks it again. Players with the
 `teleport` privilege get **Teleport there**, which sets them on the
 ground at the picked point.
 
+**Plates** shows the tectonic plates over the map: their boundaries,
+red where the plates on either side converge (mountain belts, trenches
+and arcs), yellow where they pull apart (ridges and rifts) and white
+where they slide past each other, and an arrow on each plate for the way
+it moves. Below the waypoints the map names the world's planet and plate
+time, and where the world is in the plate cycle (a supercontinent
+rifting, continents drifting apart, at their furthest apart, oceans
+closing, or a new supercontinent forming).
+
 Sneak and place the map on a wall to hang it there: a 2x2 picture of the
 map with the parts its owner had explored, refreshed whenever the owner
 right-clicks it. Right-clicking a wall map opens the map for anyone.
@@ -745,13 +767,13 @@ Digging it gives the World Map back.
 Craft it from eight paper around a mese crystal fragment (in other games:
 a compass, redstone or an iron ingot, whichever the game has). The image
 is drawn once per world (well under a second) and kept in the world's
-grid folder. `world_map = false` turns the item off.
+grid folder.
 
 ## Performance
 
 The default map covers the whole Luanti world: a 2062×2062 grid with 30
-nodes per cell (61,860 nodes across). Pregeneration takes about a minute
-and needs about 4 GB of memory once, on the first start. The result is
+nodes per cell (61,860 nodes across). Pregeneration takes one to two
+minutes and needs up to about 9 GB of memory once, on the first start. The result is
 stored in `<world>/geoform/`, and the running server then uses
 about 100 MB for it. Worlds made earlier keep their size, because the
 settings are frozen in `<world>/geoform.conf`. In Minetest Game, a chunk
@@ -784,8 +806,11 @@ python3 tools/preview.py ~/.minetest/worlds/myworld --regen --set geoform_plates
 ```
 
 If the world has no grid yet, the script runs Luanti headless with
-`geoform_pregen_only = true`. That builds the grid (about 40 s
-for the whole world), saves it and stops before any map is generated. Settings come from your
+`geoform_pregen_only = true`. That builds the grid (one to two minutes
+for the whole world), saves it and stops before any map is generated. A
+world it creates gets the pack's grid-shaping mods (plates, climate,
+glaciers, wetlands, atolls, crags and geology) enabled; enable the rest
+before playing. Settings come from your
 `minetest.conf` unless you pass `--config`. The image is saved as
 `<world>/geoform_preview.png` unless you pass `-o`. Run
 `tools/preview.py --help` for all options.
@@ -799,29 +824,34 @@ full-size world. Pass `--no-crags` to leave them out.
 
 ## Settings
 
-`geoform_relief_scale` (default 0.5) sets mountain height.
-Climate: `geoform_wind_direction` is the compass direction the wind
-comes from (270 = from the west, -1 = random), in worlds without
-`geoform_westerlies`. `geoform_heat_mean`
-and `geoform_heat_gradient` set the average biome heat and how much
-colder the poles are than the equator.
-`geoform_lake_evaporation` sets how fast lakes evaporate: higher
-means more lakes in dry country shrink to salt lakes or dry out.
-Stratovolcanoes are scaled down less than ranges, so they stay steep.
+Each mod of the pack has its own settings (its `settingtypes.txt`, also
+in the game's settings menu): the grid, erosion, rivers and caves in
+`geoform`; plates, continents, hotspots, plains and hill country in
+`geoform_plates`; wind and heat in `geoform_climate`; and so on. A few to
+start with:
+- `geoform_relief_scale` (default 0.5) sets mountain height.
+- `geoform_wind_direction` (`geoform_climate`) is the compass direction
+  the wind comes from (270 = from the west, -1 = random), in worlds
+  without `geoform_westerlies`. `geoform_heat_mean` and
+  `geoform_heat_gradient` set the average biome heat and how much colder
+  the poles are than the equator.
+- `geoform_lake_evaporation` sets how fast lakes evaporate: higher means
+  more lakes in dry country shrink to salt lakes or dry out.
 
-See `settingtypes.txt`. Geography settings are frozen per world in
-`<world>/geoform.conf`. Delete `<world>/geoform/` and the
-generated map to regenerate.
+Settings that shape the world grid are frozen per world in
+`<world>/geoform.conf` on its first start. Delete `<world>/geoform/` and
+the generated map to regenerate.
 
 ## Authors and license
 
-geoform: DragonWrangler1. Plate history, tectonics, climate, water
-balance, terrain features, chunk generator and preview tool, and the
-changes to the files taken from mapgen_rivers.
+Geoform: DragonWrangler1. Plate history, tectonics, climate, water
+balance, terrain features, chunk generator, feature mods and preview
+tool, and the changes to the files taken from mapgen_rivers.
 
-Based on mapgen_rivers by Gaël de Sailly. `terrainlib_lua/` (river
-erosion, flow routing; with modifications) and `geometry.lua` come from
-mapgen_rivers, and the grid renderer in `grid.lua` is adapted from its
+Based on mapgen_rivers by Gaël de Sailly. `geoform/terrainlib_lua/`
+(river erosion, flow routing; with modifications) and
+`geoform/geometry.lua` come from mapgen_rivers, and the grid renderer in
+`geoform/grid.lua` is adapted from its
 `polygons.lua` and `heightmap.lua`. Flow routing algorithm: Cordonnier,
 G., Bovy, B., & Braun, J. (2019), Earth Surface Dynamics, 7(2), 549-562.
 
