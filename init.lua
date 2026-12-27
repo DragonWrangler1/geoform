@@ -322,6 +322,7 @@ geoform.biome_rules = {}
 -- game starts: geoform.biome_rule("mountain", {off = true}) or
 -- geoform.biome_rule("desert", {y_max = 400}). Fields: off, y_min, y_max,
 -- heat, humidity, weight, above. y values are absolute heights.
+-- geoform.mesa_biome = "mesa" makes a biome the cover of the mesas.
 function geoform.biome_rule(name, rule)
 	local r = geoform.biome_rules[name] or {}
 	for k, v in pairs(rule) do r[k] = v end
@@ -340,9 +341,12 @@ core.register_on_mods_loaded(function()
 		end
 	end
 	for name, r in pairs(geoform.biome_rules) do
-		rules[name] = rules[name] or {}
-		for k, v in pairs(r) do rules[name][k] = v end
+		if type(r) == "table" then
+			rules[name] = rules[name] or {}
+			for k, v in pairs(r) do rules[name][k] = v end
+		end
 	end
+	rules.mesa_biome = geoform.mesa_biome or rules.mesa_biome
 	BIO.read_rules(worldpath .. "/geoform_biomes.conf", rules)
 	local res = BIO.resolve(S.sea_level, S.biome_highland_scale, rules)
 	geoform.biomes = res

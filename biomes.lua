@@ -35,7 +35,8 @@
 -- profiles/<mod>.conf shipped with geoform for mods that are loaded, rules
 -- from other mods (geoform.biome_rule), the world's geoform_biomes.conf.
 -- A rule can also hand a biome's climate to another biome above a height
--- (name.above).
+-- (name.above), or make a biome the cover of Geoform's mesas instead of a
+-- climate biome (mesa_biome).
 
 local B = {}
 
@@ -135,7 +136,7 @@ function B.resolve(sea, hs, rules)
 
 	-- overrides
 	for name, r in pairs(rules or {}) do
-		local e = out[name]
+		local e = type(r) == "table" and out[name]
 		if e then
 			if r.off ~= nil then e.off = r.off and true or nil end
 			for f in pairs(FIELDS) do
@@ -143,6 +144,11 @@ function B.resolve(sea, hs, rules)
 			end
 			if r.above ~= nil then e.above = r.above end
 		end
+	end
+	-- the biome of the mesa landform: used on mesas only, not by climate
+	local mb = rules and rules.mesa_biome
+	if type(mb) == "string" and out[mb] then
+		out[mb].role, out[mb].mesa_only, out[mb].custom = "mesa", true, true
 	end
 	-- "above": another biome takes this one's climate above its y_max
 	-- (Ethereal's cold grassland turns to taiga on high ground)
@@ -160,7 +166,8 @@ end
 
 -- Rules from a rules file: "name = off" / "name = on" or
 -- "name.field = value" (fields y_min, y_max, heat, humidity, weight, and
--- above = the biome that takes over above y_max).
+-- above = the biome that takes over above y_max), and
+-- "mesa_biome = name": the biome of Geoform's mesas.
 function B.read_rules(path, rules)
 	rules = rules or {}
 	local f = io.open(path, "r")
@@ -175,6 +182,8 @@ function B.read_rules(path, rules)
 		elseif name and field == "above" then
 			rules[name] = rules[name] or {}
 			rules[name].above = v
+		elseif k == "mesa_biome" then
+			rules.mesa_biome = v
 		elseif v == "off" or v == "on" then
 			rules[k] = rules[k] or {}
 			rules[k].off = v == "off"

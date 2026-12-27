@@ -2419,7 +2419,7 @@ function MESA.biomes()
 		local y0 = (d.min_pos and d.min_pos.y) or d.y_min or -31000
 		local y1 = (d.max_pos and d.max_pos.y) or d.y_max or 31000
 		local r = RB and RB[d.name]
-		if r then y0, y1 = r.y_min, r.y_max; if r.off then y0 = y1 + 1 end end
+		if r then y0, y1 = r.y_min, r.y_max; if r.off or r.mesa_only then y0 = y1 + 1 end end
 		if y >= y0 and y <= y1 then
 			local s = d.node_stone and (al[d.node_stone] or d.node_stone)
 			local w = r and r.weight or d.weight or 1

@@ -160,7 +160,16 @@ do
 	for _, d in pairs(core.registered_biomes) do
 		local id = core.get_biome_id(d.name)
 		local r = RB and RB[d.name]
-		if id and not (r and r.off) then add_biome(id, d, r) end
+		if id and not (r and r.off) then
+			add_biome(id, d, r)
+			if r and r.mesa_only then
+				-- the mesas' biome: never picked by climate; its filler
+				-- (Ethereal's baked clay) is the rock of the mesa walls
+				B_ymin[NB], B_ymax[NB] = 1e9, -1e9
+				if B_stone[NB] == c_stone then B_stone[NB] = B_fill[NB] end
+				T.MESA_B = NB
+			end
+		end
 	end
 	-- another biome taking a biome's climate on high ground
 	for _, r in pairs(RB or {}) do
@@ -442,6 +451,38 @@ local FEAT = dofile(modpath .. "/mapgen_features.lua")({
 local GEOL = MSET.geology and dofile(modpath .. "/geology.lua").new(T, resolve, c_stone,
 	c_volcanic, SEEDF, B_stone, B_top, B_fill) or nil
 -- per chunk column: bedrock palette key and bed offset
+-- Beds of the mesa biome: its filler in the hard caprock beds, and the
+-- rocks of its own stratum ores (Ethereal's brown, grey and red clay) in
+-- turn in the soft beds between.
+if GEOL and T.MESA_B and T.MESA_BEDS then
+	local mb, bands = T.MESA_B, {}
+	local name
+	for n in pairs(core.registered_biomes) do
+		if core.get_biome_id(n) == B_id[mb] then name = n end
+	end
+	for _, o in pairs(core.registered_ores) do
+		local bl = o.biomes
+		if type(bl) == "string" then bl = {bl} end
+		if o.ore_type == "stratum" and type(bl) == "table" then
+			for _, b in ipairs(bl) do
+				if b == name or b == B_id[mb] then
+					local c = resolve(o.ore)
+					if c then bands[#bands + 1] = c end
+				end
+			end
+		end
+	end
+	local p, k = {}, 0
+	for _, bed in ipairs(T.MESA_BEDS) do
+		local c = B_fill[mb]
+		if not bed[1] and #bands > 0 then
+			k = k + 1
+			c = bands[(k - 1) % #bands + 1]
+		end
+		for _ = 1, bed[2] do p[#p + 1] = c end
+	end
+	GEOL.MPAL[mb], GEOL.MPLEN[mb] = p, #p
+end
 local GPROV, GOFF = {}, {}
 local STONE1 = {c_stone}
 
@@ -953,6 +994,8 @@ local function generate(vm, minp, maxp)
 					if d < bd then bd = d; b = i end
 				end
 			end
+			-- a mesa standing up out of the plain takes the mesa biome
+			if T.MESA_B and T.MRISE and T.MRISE[bi] > 1 then b = T.MESA_B end
 
 			local stone = B_stone[b]
 			local ctop, cfill = B_top[b], B_fill[b]

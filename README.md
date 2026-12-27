@@ -465,9 +465,17 @@ swamp.humidity = 95
 Fields: `y_min`, `y_max`, `heat`, `humidity`, `weight`, and `above`: the
 biome that takes over this biome's climate above its `y_max`
 (`grassytwo.y_max = 180` with `grassytwo.above = taiga` turns cold
-grassland into taiga on high ground, with taiga's nodes and trees). Mods
-can do the same from Lua before the game starts (add `geoform` to
-`optional_depends`):
+grassland into taiga on high ground, with taiga's nodes and trees).
+
+`mesa_biome = name` makes a biome the cover of Geoform's mesas instead of
+a climate biome: every column a mesa raises takes it, while the desert
+floor around keeps its own biome. Its filler becomes the rock of the mesa
+walls, laid in beds in step with the mesa's ledges, with the rocks of
+the stratum ores the game ties to that biome (Ethereal's brown, grey and
+red baked clay) in the soft beds between.
+
+Mods can do the same from Lua before the game starts (add `geoform` to
+`optional_depends`; `geoform.mesa_biome = "mesa"` for the mesa biome):
 
 ```lua
 if core.get_modpath("geoform") then
@@ -477,8 +485,13 @@ end
 ```
 
 Geoform also ships rules for some mods in `profiles/<mod>.conf`, used
-when that mod is loaded: Ethereal's cold grassland keeps a thin birch belt
-and turns to taiga above y 180, instead of covering high slopes with birch.
+when that mod is loaded. For Ethereal: its baked clay `mesa` covers the
+mesas (its own climate point is cold, which put it on cold mountains);
+`fiery` is left out (next to the desert on the climate chart it took a
+third of every hot desert, and its lava craters spill down slopes);
+`caves` keeps to low ground; the mushroom forest keeps to the wettest
+places instead of lining every cool wet coast; and the cold grassland
+keeps a thin birch belt and turns to taiga above y 180.
 Profiles come first, then mod rules, then the world file, which wins.
 Rules only change where a biome goes; its nodes, decorations and ores stay
 the game's.
