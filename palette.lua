@@ -194,6 +194,13 @@ function P.register(sea)
 	simple({place_on = {DRY}, sidelen = 4, noise_params = noise(-1.5, -1.5, 200, 329),
 		biomes = biomes({"savanna", "dry_steppe"}), decoration = "default:dry_dirt",
 		place_offset_y = -1, flags = "force_placement"})
+	-- grassy glades in the rainforest and coniferous forest floor
+	simple({place_on = {JLITTER}, sidelen = 4, noise_params = noise(-0.1, 0.9, 24, 6122),
+		biomes = biomes({"rainforest"}), decoration = GRASS, place_offset_y = -1,
+		flags = "force_placement"})
+	simple({place_on = {LITTER}, sidelen = 4, noise_params = noise(-0.25, 0.9, 24, 6123),
+		biomes = biomes({"coniferous_forest"}), decoration = GRASS, place_offset_y = -1,
+		flags = "force_placement"})
 	simple({place_on = {"default:permafrost_with_stones", "default:permafrost_with_moss",
 			"default:gravel"}, sidelen = 4, noise_params = noise(0, 1.0, 100, 172555),
 		biomes = biomes({"tundra", "polar_desert", "tundra_shore", "polar_desert_shore"}),
@@ -323,9 +330,12 @@ function P.register(sea)
 	simple({place_on = {"default:silver_sand"}, noise_params = noise(-0.01, 0.02, 200, 330),
 		biomes = biomes({"temperate_desert"}), decoration = "default:dry_grass_1"})
 	for len = 1, 3 do
-		simple({place_on = {LITTER, GRASS}, noise_params = noise(0, 0.2, 100, 14936 + len, 3, 0.7),
+		-- (the grassy glades in the coniferous forest stay bare)
+		simple({place_on = {LITTER}, noise_params = noise(0, 0.2, 100, 14936 + len, 3, 0.7),
 			biomes = biomes({"coniferous_forest", "boreal_forest", "mixed_forest"}),
 			decoration = "default:fern_" .. len})
+		simple({place_on = {GRASS}, noise_params = noise(0, 0.2, 100, 14936 + len, 3, 0.7),
+			biomes = biomes({"mixed_forest"}), decoration = "default:fern_" .. len})
 		simple({place_on = {"default:sand"}, noise_params = noise(-0.7, 4.0, 16, 513337, 1, 0.0,
 				"absvalue, eased"),
 			biomes = biomes({"prairie_shore", "dry_steppe_shore", "shrubland_shore",
@@ -380,9 +390,12 @@ function P.register(sea)
 		end
 		for i, m in ipairs({"mushroom_brown", "mushroom_red"}) do
 			if exists("flowers:" .. m) then
-				simple({place_on = {GRASS, LITTER, JLITTER}, noise_params = noise(0, 0.006, 250,
-						2 + i), biomes = biomes({"deciduous_forest", "mixed_forest",
-						"coniferous_forest", "boreal_forest", "rainforest"}),
+				simple({place_on = {LITTER, JLITTER}, noise_params = noise(0, 0.006, 250,
+						2 + i), biomes = biomes({"mixed_forest", "coniferous_forest",
+						"boreal_forest", "rainforest"}),
+					decoration = "flowers:" .. m})
+				simple({place_on = {GRASS}, noise_params = noise(0, 0.006, 250, 2 + i),
+					biomes = biomes({"deciduous_forest", "mixed_forest"}),
 					decoration = "flowers:" .. m})
 			end
 		end
