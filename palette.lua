@@ -222,17 +222,29 @@ function P.register(sea)
 	tree("acacia_tree", {DRY}, {"savanna"}, noise(0, 0.002, 250, 2, 3, 0.66))
 	log("acacia_log", DRY, {"savanna"}, 0.0008)
 	tree("acacia_tree", {GRASS}, {"tropical_dry_forest"}, noise(0.004, 0.004, 250, 7, 3, 0.66))
-	-- Jungle trees (jungle.lua): each form's density is shared by its
-	-- variants; the tallest go first so they get the room.
-	local JT = dofile(core.get_modpath("geoform") .. "/jungle.lua")
-	local JS = JT.build()
+	-- Jungle trees (schematics/jungle_<form>_<n>.mts, made by jungle.lua):
+	-- each form's density is shared by its variants; the tallest go first
+	-- so they get the room. The files have two rows below the ground.
+	local spath = core.get_modpath("geoform") .. "/schematics/"
+	local JS = {}
+	for _, f in ipairs(core.get_dir_list(spath, false) or {}) do
+		local form, n = f:match("^jungle_(%a+)_(%d+)%.mts$")
+		if form then
+			JS[form] = JS[form] or {}
+			table.insert(JS[form], {n = tonumber(n), file = spath .. f})
+		end
+	end
+	for _, list in pairs(JS) do
+		table.sort(list, function(a, b) return a.n < b.n end)
+	end
 	local function jungle(form, on, bl, np, extra)
-		local list = JS[form]
-		for i, schem in ipairs(list) do
+		local list = JS[form] or {}
+		for i, e in ipairs(list) do
+			local schem = e.file
 			local def = {
 				deco_type = "schematic", place_on = on, sidelen = 16, biomes = biomes(bl),
 				y_min = LAND, y_max = 31000, schematic = schem,
-				flags = CENTER, rotation = "random", place_offset_y = -JT.BELOW,
+				flags = CENTER, rotation = "random", place_offset_y = -2,
 			}
 			if type(np) == "number" then
 				def.fill_ratio = np / #list

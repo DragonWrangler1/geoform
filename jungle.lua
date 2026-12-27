@@ -16,6 +16,9 @@
 --
 -- Every schematic has two rows below the ground: place it with
 -- place_offset_y = -2 and place_center_x, place_center_z.
+--
+-- The biome palette uses the files these make (schematics/jungle_*.mts);
+-- J.export() writes them again after a change here.
 
 local J = {}
 
@@ -268,6 +271,21 @@ function J.build()
 	for i = 1, 4 do out.understory[i] = understory(7300 + i) end
 	for i = 1, 3 do out.stilt[i] = stilt(7400 + i) end
 	return out
+end
+
+-- Write every tree as a Minetest schematic file (dir: a writable folder,
+-- such as the world folder): jungle_<form>_<n>.mts
+function J.export(dir)
+	local n = 0
+	for form, list in pairs(J.build()) do
+		for i, schem in ipairs(list) do
+			local mts = core.serialize_schematic(schem, "mts", {})
+			if mts and core.safe_file_write(("%s/jungle_%s_%d.mts"):format(dir, form, i), mts) then
+				n = n + 1
+			end
+		end
+	end
+	return n
 end
 
 J.BELOW = BELOW
