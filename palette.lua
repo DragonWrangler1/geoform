@@ -222,14 +222,38 @@ function P.register(sea)
 	tree("acacia_tree", {DRY}, {"savanna"}, noise(0, 0.002, 250, 2, 3, 0.66))
 	log("acacia_log", DRY, {"savanna"}, 0.0008)
 	tree("acacia_tree", {GRASS}, {"tropical_dry_forest"}, noise(0.004, 0.004, 250, 7, 3, 0.66))
-	tree("jungle_tree", {GRASS}, {"tropical_dry_forest"}, noise(0.01, 0.02, 250, 8, 3, 0.66))
-	tree("emergent_jungle_tree", {JLITTER}, {"rainforest"}, noise(0.0, 0.0025, 250, 2685, 3, 0.7),
-		{place_offset_y = -4})
-	tree("jungle_tree", {JLITTER}, {"rainforest"}, 0.1)
+	-- Jungle trees (jungle.lua): each form's density is shared by its
+	-- variants; the tallest go first so they get the room.
+	local JT = dofile(core.get_modpath("geoform") .. "/jungle.lua")
+	local JS = JT.build()
+	local function jungle(form, on, bl, np, extra)
+		local list = JS[form]
+		for i, schem in ipairs(list) do
+			local def = {
+				deco_type = "schematic", place_on = on, sidelen = 16, biomes = biomes(bl),
+				y_min = LAND, y_max = 31000, schematic = schem,
+				flags = CENTER, rotation = "random", place_offset_y = -JT.BELOW,
+			}
+			if type(np) == "number" then
+				def.fill_ratio = np / #list
+			else
+				local q = table.copy(np)
+				q.offset, q.scale, q.seed = q.offset / #list, q.scale / #list, q.seed + i
+				def.noise_params = q
+			end
+			for k, v in pairs(extra or {}) do def[k] = v end
+			core.register_decoration(def)
+		end
+	end
+	jungle("emergent", {JLITTER}, {"rainforest"}, noise(0.002, 0.004, 250, 2685, 3, 0.7))
+	jungle("canopy", {JLITTER}, {"rainforest"}, 0.045)
+	jungle("canopy", {GRASS}, {"tropical_dry_forest"}, noise(0.01, 0.02, 250, 8, 3, 0.66))
+	jungle("understory", {JLITTER}, {"rainforest"}, 0.03)
+	jungle("understory", {GRASS}, {"tropical_dry_forest"}, noise(0.002, 0.006, 250, 9, 3, 0.66))
 	log("jungle_log", JLITTER, {"rainforest"}, 0.005)
-	-- swamp shores: jungle trees standing in the shallows
-	tree("jungle_tree", {"default:dirt"}, {"tropical_dry_forest_shore", "rainforest_shore"},
-		noise(0.0, -0.1, 200, 354, 1, 0.5), {y_min = SHORE, y_max = LAND - 1})
+	-- swamp shores: stilt-rooted trees standing in the shallows
+	jungle("stilt", {"default:dirt"}, {"tropical_dry_forest_shore", "rainforest_shore"},
+		noise(0.0, -0.06, 200, 354, 1, 0.5), {y_min = SHORE, y_max = LAND - 1})
 
 	-- Bushes and cacti
 	tree("bush", {GRASS}, {"prairie", "deciduous_forest", "tropical_dry_forest"},

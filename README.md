@@ -545,14 +545,21 @@ plants.
 | Hot desert | desert, sand desert | desert sand and cacti; sand over sandstone |
 | Savanna | savanna | acacia, dry grass, wild cotton |
 | Tropical dry forest | tropical dry forest | jungle and acacia trees in grass |
-| Rainforest | rainforest | jungle trees, emergent trees, jungle grass |
+| Rainforest | rainforest | emergent giants over canopy and understory trees, jungle grass |
 
 Each has its shore (gravel, dunes with marram grass, sand, papyrus on dry
-dirt, or swamp with papyrus and jungle trees in the shallows) and sea floor
+dirt, or swamp with papyrus and stilt-rooted trees in the shallows) and sea floor
 (frozen, gravel, sand with kelp, or coral in warm seas). The climate points
 are the centres of the zones on a test planet; there 90% of the land gets a
 biome of the right zone. The biomes are named `geoform:<name>`, so the
 world's `geoform_biomes.conf` can move them like any other.
+
+The palette has its own jungle trees (`jungle.lua`, built at load in a
+few fixed variants): emergent giants on buttress roots with flat crowns on
+spreading limbs, canopy trees with leaning or kinked trunks and branching
+crowns, bushy understory trees, and swamp trees on arched stilt roots.
+Leaves hang in short strands under the crowns, and wood runs through every
+leaf clump so they do not decay.
 
 The palette replaces the game's biomes and the decorations tied to them.
 Decorations of other mods stay, and flowers, mushrooms, water lilies,
