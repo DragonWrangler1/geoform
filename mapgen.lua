@@ -310,7 +310,10 @@ local function compile_decorations()
 
 	local entries = {}
 	for key, d in pairs(core.registered_decorations) do
-		local id = type(key) == "number" and key or core.get_decoration_id(key) or 1e9
+		-- registration order (a handle's low 18 bits, XOR the engine's salt;
+		-- the bits above are a random uid)
+		local id = type(key) == "number" and bit.band(bit.bxor(key, 0x00585e6f), 0x3FFFF)
+			or core.get_decoration_id(key) or 1e9
 		entries[#entries + 1] = {id = id, key = key, def = d}
 	end
 	table.sort(entries, function(a, b) return a.id < b.id end)
@@ -362,7 +365,9 @@ local function compile_decorations()
 				end
 				if #c.nodes == 0 then c = nil end
 			elseif d.deco_type == "schematic" then
-				c.schem = handles[tostring(e.key)]
+				-- fixed variants (init.lua); one is picked per tree by position
+				c.schems = handles[tostring(e.key)]
+				c.schem = c.schems and c.schems[1]
 				local size = ssizes[tostring(e.key)]
 				if size then
 					c.sy = size.y
@@ -548,10 +553,10 @@ end
 
 -- Which schematic a tree decoration places at a column (biome palette):
 -- false where it thins out towards the treeline, an autumn copy in cool
--- country, else its own schematic.
+-- country, else true (one of its own variants).
 local function tree_choice(c, ci, x, z)
 	local heat = HEATC[ci]
-	if not heat then return c.schem end
+	if not heat then return true end
 	local tl = TREELINE
 	if tl.lo then
 		if c.krumm then
@@ -572,7 +577,7 @@ local function tree_choice(c, ci, x, z)
 			return aut[1 + math.floor(rnd(x, z, 66) * #aut)]
 		end
 	end
-	return c.schem
+	return true
 end
 
 -- Value noise, 0..1, on a lattice of `cell` nodes (patchy snow).
@@ -936,6 +941,41 @@ local K = {
 	c_sand = c_sand, TINT = TINT, TID = TID, near_water = near_water, DW = DW,
 	HEATC = HEATC, tree_choice = tree_choice, snow_pass = snow_pass,
 }
+
+-- Sheet, puff and vein ores can reach past the chunk into the one-block
+-- shell around it, which belongs to the neighbouring chunks: whether such
+-- an ore survives would depend on which chunk is generated first. When any
+-- are registered, the shell is put back as it was before the ores, so each
+-- chunk's ores stay its own. (Scatter, blob and stratum ores stay inside.)
+do
+	local obuf = {}
+	K.ores_spill = (function()
+		local spill = {sheet = true, puff = true, vein = true}
+		for _, o in pairs(core.registered_ores) do
+			if spill[o.ore_type] then return true end
+		end
+		return false
+	end)()
+	function K.keep_shell(vm, data, minp, maxp, emin, emax)
+		local d = vm:get_data(obuf)
+		local ystride = emax.x - emin.x + 1
+		local zstride = ystride * (emax.y - emin.y + 1)
+		local lo, hi = minp.x - emin.x, maxp.x - emin.x
+		for z = emin.z, emax.z do
+			local zin = z >= minp.z and z <= maxp.z
+			for y = emin.y, emax.y do
+				local row = (z - emin.z) * zstride + (y - emin.y) * ystride + 1
+				if zin and y >= minp.y and y <= maxp.y then
+					for j = row, row + lo - 1 do d[j] = data[j] end
+					for j = row + hi + 1, row + ystride - 1 do d[j] = data[j] end
+				else
+					for j = row, row + ystride - 1 do d[j] = data[j] end
+				end
+			end
+		end
+		vm:set_data(d)
+	end
+end
 
 -- Ores with a biome list (MTG's dirt blobs: only where dirt is the
 -- surface) are placed everywhere here, since this mapgen has no engine
@@ -1534,7 +1574,7 @@ local function generate(vm, minp, maxp)
 											end
 											v = v + ystride
 										end
-									elseif ok and c.sy and K.tinting and not K.tree_choice(c, ci, x, z) then
+									elseif ok and c.sy and K.tinting and K.tree_choice(c, ci, x, z) == false then
 										-- thinned out towards the treeline (biome palette)
 									elseif ok and c.sy and base_y + c.offset + c.sy > emax.y
 											and not c.flags:find("place_center_y") then
@@ -1544,7 +1584,8 @@ local function generate(vm, minp, maxp)
 										-- (giants.lua)
 										if c.sy >= GIANT then
 											GIANTS[#GIANTS + 1] = {x = x, y = base_y + 1 + c.offset,
-												z = z, s = c.schem, h = c.sy, r = c.sr or 8,
+												z = z, s = c.schems[1 + floor(rnd(x, z, 78) * #c.schems)],
+												h = c.sy, r = c.sr or 8,
 												force = c.force, flags = c.flags,
 												rot = c.rotation == "random" and
 													ROT[1 + floor(rnd(x, z, 77) * 4)] or c.rotation}
@@ -1560,7 +1601,14 @@ local function generate(vm, minp, maxp)
 										if not q then q = {pos = {}}; schem_q[nq] = q end
 										q.pos.x, q.pos.y, q.pos.z = x, base_y + 1 + c.offset, z
 										q.c = c
-										q.schem = K.tinting and K.tree_choice(c, ci, x, z) or c.schem
+										-- variant and rotation by position, so the
+										-- chunk comes out the same every time
+										q.schem = K.tinting and K.tree_choice(c, ci, x, z)
+										if q.schem == true or not q.schem then
+											q.schem = c.schems[1 + floor(rnd(x, z, 78) * #c.schems)]
+										end
+										q.rot = c.rotation == "random" and
+											ROT[1 + floor(rnd(x, z, 77) * 4)] or c.rotation
 									end
 								end
 							end
@@ -1627,12 +1675,13 @@ local function generate(vm, minp, maxp)
 	if minp.y <= top_max then
 		core.generate_ores(vm, minp, maxp)
 		if BDEF then strip_blob_dirt(vm, minp, maxp) end
+		if K.ores_spill then K.keep_shell(vm, data, minp, maxp, emin, emax) end
 	end
 	if PROFILE then lap(7) end
 	for i = 1, nq do
 		local q = schem_q[i]
 		local c = q.c
-		core.place_schematic_on_vmanip(vm, q.pos, q.schem or c.schem, c.rotation, nil, c.force, c.flags)
+		core.place_schematic_on_vmanip(vm, q.pos, q.schem, q.rot, nil, c.force, c.flags)
 	end
 	if GIANTS[1] then
 		core.save_gen_notify("geoform:giants", GIANTS)

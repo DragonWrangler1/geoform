@@ -627,12 +627,7 @@ function P.apply(sea)
 		end
 		if not tied then keep[#keep + 1] = {key = key, def = def} end
 	end
-	table.sort(keep, function(a, b)
-		local na, nb = type(a.key) == "number", type(b.key) == "number"
-		if na ~= nb then return na end
-		if na then return a.key < b.key end
-		return tostring(a.key) < tostring(b.key)
-	end)
+	geoform.sort_registered(keep, "decoration")
 	-- Ores: names of the removed biomes are left out of their biome lists
 	-- (a Lua mapgen places biome ores everywhere anyway); rock strata of
 	-- those biomes alone (silver sandstone of the cold desert) go.
@@ -651,12 +646,7 @@ function P.apply(sea)
 		end
 		if not drop then ores[#ores + 1] = {key = key, def = def} end
 	end
-	table.sort(ores, function(a, b)
-		local na, nb = type(a.key) == "number", type(b.key) == "number"
-		if na ~= nb then return na end
-		if na then return a.key < b.key end
-		return tostring(a.key) < tostring(b.key)
-	end)
+	geoform.sort_registered(ores, "ore")
 	core.clear_registered_biomes()
 	core.clear_registered_decorations()
 	core.clear_registered_ores()

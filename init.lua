@@ -7,6 +7,31 @@ tectonic_rivers = geoform -- (the mod's old name)
 local modpath = core.get_modpath(core.get_current_modname())
 geoform.modpath = modpath
 core.ipc_set("geoform:modpath", modpath)
+
+-- Registration order of an ore or decoration from its key in
+-- core.registered_ores / core.registered_decorations (kind "ore" or
+-- "decoration"). Unnamed ones are keyed by the engine's handle, which
+-- holds the index in its low 18 bits (XOR a fixed salt) under a random
+-- uid, so sorting the handles themselves gives a different order every
+-- run. Named ores have no index here and sort last, by name.
+local HANDLE_SALT = 0x00585e6f
+function geoform.registration_index(key, kind)
+	if type(key) == "number" then
+		return bit.band(bit.bxor(key, HANDLE_SALT), 0x3FFFF)
+	end
+	if kind == "decoration" then return core.get_decoration_id(key) or 1e9 end
+	return 1e9
+end
+
+-- Sorts a list of {key = ...} entries into registration order.
+function geoform.sort_registered(list, kind)
+	local idx = geoform.registration_index
+	table.sort(list, function(a, b)
+		local ia, ib = idx(a.key, kind), idx(b.key, kind)
+		if ia ~= ib then return ia < ib end
+		return tostring(a.key) < tostring(b.key)
+	end)
+end
 local CONF = dofile(modpath .. "/conf.lua")
 local worldpath = core.get_worldpath()
 -- World files: geoform/ (the grid) and geoform.conf (the settings
@@ -319,6 +344,7 @@ local function make_wetup(maps, meta)
 end
 
 core.ipc_set("geoform:modpath", modpath)
+
 core.ipc_set("geoform:settings", S)
 
 ----------------------------------------------------------------------------
@@ -432,29 +458,102 @@ end)
 -- (placing by table from a thread would register a new object per call).
 ----------------------------------------------------------------------------
 
-local function is_abs(path)
-	return path:sub(1, 1) == "/" or path:match("^%a:[/\\]") ~= nil
-end
 
 -- Their sizes go too: a tree that would stick out of the top of the
 -- generated area is left out instead of cut off, or, if it is a giant,
 -- placed later from here (giants.lua).
+--
+-- The engine decides a schematic's node and y-slice probabilities with an
+-- unseeded random when Lua places it, so the same chunk would get
+-- differently shaped trees each time it is generated. Schematics with
+-- probabilities are therefore resolved here into SCHEM_VARIANTS fixed
+-- variants (seeded), and the mapgen picks one per tree by position.
+local SCHEM_VARIANTS = 8
+local PROB_ALWAYS = 255
+
+local function has_probs(t)
+	for _, n in ipairs(t.data) do
+		if (n.prob or PROB_ALWAYS) < PROB_ALWAYS then return true end
+	end
+	for _, s in ipairs(t.yslice_prob or {}) do
+		if (s.prob or PROB_ALWAYS) < PROB_ALWAYS then return true end
+	end
+	return false
+end
+
+-- One variant: each node is kept or dropped as the engine would decide it,
+-- and y slices that fail are removed (the engine places the slices above
+-- one lower).
+local function resolve_probs(t, seed)
+	local r = PcgRandom(seed)
+	local sx, sy, sz = t.size.x, t.size.y, t.size.z
+	local sprob = {}
+	for _, s in ipairs(t.yslice_prob or {}) do sprob[s.ypos] = s.prob end
+	local keep = {}
+	for y = 0, sy - 1 do
+		local p = sprob[y] or PROB_ALWAYS
+		if p >= PROB_ALWAYS or r:next(1, PROB_ALWAYS) < p then keep[#keep + 1] = y end
+	end
+	local data = {}
+	for z = 0, sz - 1 do
+		for _, y in ipairs(keep) do
+			for x = 0, sx - 1 do
+				local n = t.data[z * sy * sx + y * sx + x + 1]
+				local p = n.prob or PROB_ALWAYS
+				local m = {name = n.name, param2 = n.param2, force_place = n.force_place}
+				if p >= PROB_ALWAYS or r:next(1, PROB_ALWAYS) < p then
+					m.prob = PROB_ALWAYS
+				else
+					m.prob = 0
+				end
+				data[#data + 1] = m
+			end
+		end
+	end
+	return {size = {x = sx, y = #keep, z = sz}, data = data}
+end
+
+-- The schematic of a decoration as a table, or nil.
+local function schematic_table(def)
+	local schem = def.deco_type == "schematic" and def.schematic
+	if type(schem) == "string" then
+		return core.read_schematic(schem, {write_yslice_prob = "all"})
+	end
+	return type(schem) == "table" and schem.data and schem or nil
+end
+
+-- A stable number for a decoration key (a name or a number).
+local function key_seed(key)
+	local h = 5381
+	for i = 1, #key do h = (h * 33 + key:byte(i)) % 2147483647 end
+	return h
+end
+
+-- Fixed variants of a decoration's schematic, each with `rep` as its
+-- replacements: a list of handles.
+local function schematic_variants(t, rep, key)
+	-- (unnamed decorations: by registration order, not the random handle)
+	local seed = key_seed(type(key) == "number"
+		and tostring(geoform.registration_index(key, "decoration")) or key)
+	if not has_probs(t) then
+		return {core.register_schematic(table.copy(t), rep)}
+	end
+	local list = {}
+	for v = 1, SCHEM_VARIANTS do
+		list[v] = core.register_schematic(resolve_probs(t, (seed + v * 104729) % 2147483647), rep)
+	end
+	return list
+end
+
 core.register_on_mods_loaded(function()
 	local handles, sizes = {}, {}
 	for key, def in pairs(core.registered_decorations) do
-		local schem = def.deco_type == "schematic" and def.schematic
-		if type(schem) == "string" and is_abs(schem) then
-			handles[tostring(key)] = schem
-			local t = core.read_schematic(schem, {})
-			sizes[tostring(key)] = t and t.size
-		elseif schem then
-			if type(schem) == "string" then
-				schem = core.read_schematic(schem, {})
-			end
-			local h = schem and core.register_schematic(schem, def.replacements)
-			if h then
-				handles[tostring(key)] = h
-				sizes[tostring(key)] = schem.size
+		local t = schematic_table(def)
+		if t then
+			local list = schematic_variants(t, def.replacements, key)
+			if list[1] then
+				handles[tostring(key)] = list
+				sizes[tostring(key)] = t.size
 			end
 		end
 	end
@@ -466,9 +565,8 @@ core.register_on_mods_loaded(function()
 	local autumn = {}
 	if geoform.autumn then
 		for key, def in pairs(core.registered_decorations) do
-			local schem = def.deco_type == "schematic" and def.schematic
-			local t = schem and (type(schem) == "string" and core.read_schematic(schem, {}) or schem)
-			if type(t) == "table" and t.data then
+			local t = schematic_table(def)
+			if t then
 				local base
 				for _, n in ipairs(t.data) do
 					if geoform.autumn[n.name] then base = n.name break end
@@ -478,7 +576,9 @@ core.register_on_mods_loaded(function()
 					for _, variant in ipairs(geoform.autumn[base]) do
 						local rep = table.copy(def.replacements or {})
 						rep[base] = variant
-						list[#list + 1] = core.register_schematic(table.copy(t), rep)
+						for _, h in ipairs(schematic_variants(t, rep, key)) do
+							list[#list + 1] = h
+						end
 					end
 					autumn[tostring(key)] = list
 				end
@@ -516,12 +616,7 @@ core.register_on_mods_loaded(function()
 	end
 	if #dropped == 0 then return end
 	-- re-register the rest in their original order (strata come first)
-	table.sort(keep, function(a, b)
-		local na, nb = type(a.key) == "number", type(b.key) == "number"
-		if na ~= nb then return na end
-		if na then return a.key < b.key end
-		return tostring(a.key) < tostring(b.key)
-	end)
+	geoform.sort_registered(keep, "ore")
 	core.clear_registered_ores()
 	for _, e in ipairs(keep) do core.register_ore(e.def) end
 	core.log("action", ("[geoform] Left out %d biome stratum ore(s) in ordinary stone: %s")
@@ -616,13 +711,10 @@ core.register_on_mods_loaded(function()
 	if not S.geology or share >= 1 then return end
 	local ores, n, keys = {}, 0, {}
 	-- (in registration order: where ores overlap, the later one wins)
-	for k in pairs(core.registered_ores) do keys[#keys + 1] = k end
-	table.sort(keys, function(a, b)
-		if type(a) == type(b) then return a < b end
-		return type(a) == "number"
-	end)
-	for _, k in ipairs(keys) do
-		local d = table.copy(core.registered_ores[k])
+	for k in pairs(core.registered_ores) do keys[#keys + 1] = {key = k} end
+	geoform.sort_registered(keys, "ore")
+	for _, e in ipairs(keys) do
+		local d = table.copy(core.registered_ores[e.key])
 		if VEIN_ORES[d.ore] and (d.ore_type == "scatter" or d.ore_type == "blob")
 				and d.clust_scarcity then
 			if share <= 0 then d = nil
