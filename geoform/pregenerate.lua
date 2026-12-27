@@ -433,31 +433,17 @@ local function pregenerate()
 		log(("%d canyons"):format(placed))
 	end
 
-	-- Glaciers and deltas reshape the finished landscape, after everything
-	-- that depends on the exact river network (canyons above all: they are
-	-- chosen among all large upland rivers, so any change to the rivers
-	-- anywhere would move them all). The rivers are then re-routed only
-	-- where the ground changed (model:reflow), drawing no random numbers.
-	-- Grid features from feature mods (geoform_glaciers: valley glaciers,
-	-- fjords and terminal moraines, flag 64 in geo).
+	-- Grid features from feature mods reshape the finished landscape, after
+	-- everything that depends on the exact river network (canyons above
+	-- all: they are chosen among all large upland rivers, so any change to
+	-- the rivers anywhere would move them all): geoform_glaciers (valley
+	-- glaciers, fjords and terminal moraines, flag 64 in geo), then
+	-- geoform_wetlands (deltas). The rivers are then re-routed only where
+	-- the ground changed (model:reflow), drawing no random numbers.
 	local features = {}
 	geoform.run_pregen_steps("landscape", {model = model, geo = tec.geo, heat = heat0,
-		settings = S, chill = chill, conf = CONF, log = log}, features)
-	-- Some large rivers have built deltas out into a shallow sea (the open
-	-- ocean only, not lakes or basins below sea level).
-	local delta_mark = {}
-	if S.wetlands then
-		local fmin = math.floor(2.5e6 / (S.blocksize * S.blocksize))
-		local where = {}
-		log(("%d deltas"):format(post.deltas(model, S.sea_level, fmin, S.delta_share, seed32, delta_mark, where,
-			S.blocksize, estuary_cells)))
-		local off_x = S.center and S.blocksize * X / 2 or 0
-		local off_z = S.center and S.blocksize * Y / 2 or 0
-		for k = 1, math.min(#where, 5) do
-			log(("delta at %d,%d"):format(where[k][1] * S.blocksize - off_x, where[k][2] * S.blocksize - off_z))
-		end
-		model:reflow()
-	end
+		settings = S, chill = chill, conf = CONF, log = log, seed = seed32, X = X, Y = Y,
+		estuaries = estuary_cells}, features)
 
 	local offset_x, offset_y = twist(model.dirs, model.rivers, 5)
 	for i = 1, N do
@@ -545,51 +531,11 @@ local function pregenerate()
 		for i = 1, N do heat[i] = heat[i] + 50 end
 		maps.heat = pack(heat, 1, false)
 		maps.humidity = pack(hum, 1, false)
-		-- Atolls: old volcanoes in warm seas whose summit has sunk to about
-		-- sea level. The reef kept growing at the surface while they sank,
-		-- so the mapgen draws a ring of reef and islets round a lagoon.
-		if S.atolls then
-			local sea, mdem = S.sea_level, model.dem
-			local na = 0
-			for _, v in ipairs(tec.volcanoes) do
-				if not v.active then
-					local cx, cy = math.floor(v.x + 0.5), math.floor(v.y + 0.5)
-					local rr = math.max(1, math.floor(v.r * 0.5))
-					local top, ci = -1e9, nil
-					for y = math.max(cy - rr, 0), math.min(cy + rr, Y - 1) do
-						for x = math.max(cx - rr, 0), math.min(cx + rr, X - 1) do
-							local i = y * X + x + 1
-							if mdem[i] > top then top = mdem[i] end
-						end
-					end
-					if cx >= 0 and cy >= 0 and cx < X and cy < Y then ci = cy * X + cx + 1 end
-					-- (heat was stored +50)
-					if ci and heat[ci] - 50 >= S.atoll_heat and top <= sea + 12 and top >= sea - 60 then
-						v.atoll = true
-						na = na + 1
-						if na <= 5 then
-							local ox = S.center and S.blocksize * X / 2 or 0
-							local oz = S.center and S.blocksize * Y / 2 or 0
-							log(("atoll at %d,%d"):format(v.x * S.blocksize - ox, v.y * S.blocksize - oz))
-						end
-					end
-				end
-			end
-			log(("%d atolls"):format(na))
-		end
-		-- Marshes: floodplains, low coasts and deltas.
-		if S.wetlands then
-			local fbig = math.floor(1e6 / (S.blocksize * S.blocksize))
-			local wet = post.wetlands(model, S.sea_level, fbig, hum, delta_mark, S.vscale)
-			local nw = 0
-			-- marsh wetness in the low 7 bits, bit 128: on a delta fan
-			for i = 1, N do
-				if wet[i] > 0.05 then nw = nw + 1 end
-				wet[i] = math.floor(wet[i] * 127 + 0.5) + (delta_mark[i] and 128 or 0)
-			end
-			maps.wet = pack(wet, 1, false)
-			log(("wetlands: %d cells"):format(nw))
-		end
+		-- Grid features that need the climate (geoform_atolls: sunken
+		-- volcanoes in warm seas; geoform_wetlands: the marsh map).
+		geoform.run_pregen_steps("climate", {model = model, maps = maps, pack = pack,
+			heat = heat, hum = hum, volcanoes = tec.volcanoes, settings = S, conf = CONF,
+			log = log, X = X, Y = Y}, features)
 		maps.rain = pack((function()
 			local r = {}
 			for i = 1, N do r[i] = model.rain[i] * 50 end -- 50 = average

@@ -18,3 +18,6 @@ geoform.register_pregen_step("glaciers", "landscape", function(ctx)
 	ctx.log(("glaciers: %d trough cells, %d moraines"):format(nt, nm))
 	return true
 end)
+
+-- Erratic boulders on the moraines, in the mapgen threads.
+core.register_mapgen_script(core.get_modpath("geoform_glaciers") .. "/mapgen.lua")

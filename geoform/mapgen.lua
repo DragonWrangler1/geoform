@@ -441,7 +441,7 @@ local CAP, WBED = {}, {}
 local OW, OLO, OHI, RMIN, RMAX = {}, {}, {}, {}, {}
 local col_oh_max, col_oh_any = -1e9, false
 -- which surface features reach into this column of chunks
-local COLF = {marsh = false, reef = false, moraine = false, slot = false}
+local COLF = {slot = false}
 local warp_maps, warp_sx, wbuf1, wbuf2 = nil, nil, {}, {}
 local added = {} -- data indices of overhang rock placed in this chunk
 
@@ -567,6 +567,46 @@ do
 			local list = geoform.mapgen.surface_passes
 			list[#list + 1] = fn
 		end,
+		-- the world grid (grid.lua) and the node resolver (aliases followed;
+		-- nil for unknown nodes)
+		grid = T,
+		resolve = resolve,
+		-- fn(ctx) runs whenever the mapgen works out a new set of column
+		-- heights (once per column of chunks), before the terrain fill:
+		-- it may lower or raise heights and water levels. ctx (reused): x0,
+		-- z0 (the corner), bx, bz (size: the chunk plus a border of bd), bd,
+		-- and per bordered column (index 1 .. bx*bz, x fastest): H (ground
+		-- height), WS (water level, nowater where none), GEO (grid flags);
+		-- nowater, sea.
+		column_passes = {},
+		register_column_pass = function(fn)
+			local list = geoform.mapgen.column_passes
+			list[#list + 1] = fn
+		end,
+		-- fn(ctx) runs for every chunk right after the decorations, in
+		-- `order` (default 0; ties in registration order), before the ore
+		-- veins and the surface passes. ctx (reused): data, minp, maxp,
+		-- emin, emax, ystride, zstride, sx, sz, top and water (per column,
+		-- as for the surface passes), carved (per column: true where a cave
+		-- or canyon wall opened the ground), bx, bd and GEO (per bordered
+		-- column, as for the column passes), top_max and water_max (highest
+		-- ground and water in the chunk's columns).
+		feature_passes = {},
+		register_feature_pass = function(fn, order)
+			local list = geoform.mapgen.feature_passes
+			list[#list + 1] = {fn = fn, order = order or 0, n = #list}
+			table.sort(list, function(a, b)
+				if a.order ~= b.order then return a.order < b.order end
+				return a.n < b.n
+			end)
+		end,
+		-- make(G) returns fn(ctx), run inside the grid's column generation
+		-- (see G.add_stream_pass); register it in the main environment too,
+		-- with geoform.register_stream_pass, so the server's copy of the grid
+		-- agrees.
+		register_stream_pass = function(make)
+			T.add_stream_pass(make(T))
+		end,
 	}
 
 	-- Which schematic a tree decoration places at a column (biome palette):
@@ -597,12 +637,9 @@ end
 
 local chunk_stamp = 0
 
--- Surface features added on top of the fill (mapgen_features.lua).
+-- Waterfall reports for geoform_waterfalls (mapgen_features.lua).
 local FEAT = dofile(modpath .. "/mapgen_features.lua")({
-	T = T, H = H, WS = WS, GEO = GEO, TOP = TOP, WL = WL, CARVED = CARVED,
-	BD = BD, SEA = SEA, NOWATER = NOWATER, rnd = rnd, resolve = resolve,
-	CONF = CONF, MSET = MSET, c_air = c_air, c_stone = c_stone, c_gravel = c_gravel,
-	c_snow = c_snow,
+	H = H, WS = WS, GEO = GEO, BD = BD, SEA = SEA, NOWATER = NOWATER,
 })
 
 -- Bedrock layers and ore veins from the plate history (nil in worlds
@@ -907,6 +944,10 @@ local K = {
 	c_sand = c_sand, TINT = TINT, TID = TID, near_water = near_water, DW = DW,
 	HEATC = HEATC, tree_choice = tree_choice,
 	surface_passes = geoform.mapgen.surface_passes, sctx = {},
+	column_passes = geoform.mapgen.column_passes,
+	cctx = {H = H, WS = WS, GEO = GEO, bd = BD, nowater = NOWATER, sea = SEA},
+	feature_passes = geoform.mapgen.feature_passes,
+	fctx = {top = TOP, water = WL, carved = CARVED, GEO = GEO, bd = BD},
 }
 
 -- Sheet, puff and vein ores can reach past the chunk into the one-block
@@ -1039,15 +1080,16 @@ local function generate(vm, minp, maxp)
 		col_water_max = max(SEA, wmax)
 		col_oh_max, col_oh_any = -1e9, false
 		local COLF = K.COLF
-		COLF.marsh = K.FEAT.WETLANDS and K.FEAT.marsh_prepass(minp.x - BD, minp.z - BD, bx, bz)
-		COLF.reef = false
-		COLF.moraine = false
+		-- feature mods' column passes (geoform.mapgen.register_column_pass)
+		local cps = K.column_passes
+		if cps[1] then
+			local ctx = K.cctx
+			ctx.x0, ctx.z0, ctx.bx, ctx.bz = minp.x - BD, minp.z - BD, bx, bz
+			for i = 1, #cps do cps[i](ctx) end
+		end
 		COLF.slot = false
 		for j = 1, bx * bz do
-			local g = GEO[j]
-			if band(g, 32) ~= 0 then COLF.reef = true end
-			if band(g, 64) ~= 0 then COLF.moraine = true end
-			if band(g, 512) ~= 0 then COLF.slot = true end
+			if band(GEO[j], 512) ~= 0 then COLF.slot = true; break end
 		end
 		if K.GEOL then K.GEOL.prepare(minp.x, minp.z, sx, sz, GPROV, GOFF) end
 		if OVERHANGS then
@@ -1586,18 +1628,17 @@ local function generate(vm, minp, maxp)
 		end
 	end
 
-	local FEAT, COLF = K.FEAT, K.COLF
-	if COLF.marsh and minp.y <= top_max + 1 then
-		FEAT.marsh_plants(data, minp, maxp, emin, ystride, zstride, bx)
+	-- feature mods' feature passes (geoform.mapgen.register_feature_pass)
+	local fps = K.feature_passes
+	if fps[1] then
+		local ctx = K.fctx
+		ctx.data, ctx.minp, ctx.maxp, ctx.emin, ctx.emax = data, minp, maxp, emin, emax
+		ctx.ystride, ctx.zstride, ctx.sx, ctx.sz, ctx.bx = ystride, zstride, sx, sz, bx
+		ctx.top_max, ctx.water_max = top_max, water_max
+		for i = 1, #fps do fps[i].fn(ctx) end
 	end
-	if COLF.reef and minp.y <= top_max then
-		FEAT.reef_corals(data, minp, maxp, emin, ystride, zstride, bx)
-	end
-	if FEAT.FALLS and minp.y <= water_max then
-		FEAT.find_falls(minp, maxp, bx)
-	end
-	if COLF.moraine and minp.y <= top_max + 4 then
-		FEAT.moraine_boulders(data, minp, maxp, emin, ystride, zstride, bx)
+	if K.FEAT.FALLS and minp.y <= water_max then
+		K.FEAT.find_falls(minp, maxp, bx)
 	end
 
 	if PROFILE then lap(5) end

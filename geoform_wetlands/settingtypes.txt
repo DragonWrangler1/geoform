@@ -1,0 +1,6 @@
+# Share of the large rivers reaching the open sea that build a delta
+# (where the sea in front is shallow enough). Takes effect for new worlds.
+geoform_delta_share (Delta share) float 0.5 0.0 1.0
+# Pools, oxbow lakes, delta channels and marsh plants in wetlands, at map
+# time (the deltas themselves are part of the world grid).
+geoform_marshes (Marsh detail) bool true

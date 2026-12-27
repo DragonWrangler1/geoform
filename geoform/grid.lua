@@ -605,27 +605,46 @@ local function hrand(v, k)
 	return n / 2147483647
 end
 
+-- Whether an active volcano's upper flanks are under snow and ice: biome
+-- heat at the summit (after the drop with altitude, as the mapgen has it)
+-- below 35, where the snowy biomes take over (Minetest Game: icesheet,
+-- tundra, snowy grassland and taiga are 0-25, the nearest snow-free one 45).
+local VCHILL = (S.alpine_snow and (tonumber(CONF.get("alpine_chill")) or 0.24)
+	or (tonumber(CONF.get("altitude_chill")) or 0.06)) / S.vscale
+function G.volcano_icy(vo)
+	if not cheat then return false end
+	local peak = height_at(vo.x, vo.z)
+	local heat = cheat[index(vo.cx, vo.cy)] - 50 - max(peak - G.sea - 20, 0) * VCHILL
+	return heat < 35
+end
+
+-- Grid size in cells, and whether a cell holds a lake or the sea (or lies
+-- within 3 nodes of sea level).
+function G.grid_size()
+	if not loaded then load() end
+	return X, Z
+end
+function G.cell_wet(cx, cz)
+	local ci = index(cx, cz)
+	return lakes[ci] > dem[ci] + 0.5 or dem[ci] < G.sea + 3
+end
+G.blocksize = blocksize
+G.volcano_rand = hrand
+
+-- Active volcanoes, as the column generation shapes them: x, z (centre),
+-- R (radius), cx, cy (grid cell), rc (crater radius), lake_level (a crater
+-- lake's level, once known) and more.
 local active_volcanoes
 local function volcanoes()
+	if not loaded then load() end
 	if active_volcanoes then return active_volcanoes end
 	active_volcanoes = {}
-	-- Biome heat lost per node of height, as the mapgen has it. Below heat
-	-- 35 at the summit the snowy biomes take the upper flanks (Minetest
-	-- Game: icesheet, tundra, snowy grassland and taiga are 0-25, the
-	-- nearest snow-free one 45), and lava creeks would run over snow and ice.
-	local chill = (S.alpine_snow and (tonumber(CONF.get("alpine_chill")) or 0.24)
-		or (tonumber(CONF.get("altitude_chill")) or 0.06)) / S.vscale
-	local function icy(v, vo)
-		if not cheat then return false end
-		local peak = height_at(vo.x, vo.z)
-		local heat = cheat[index(v.x, v.y)] - 50 - max(peak - G.sea - 20, 0) * chill
-		return heat < 35
-	end
 	for _, v in ipairs(meta.volcanoes or {}) do
 		if v.active then
 			local wx, wz = G.cell_to_world(v.x, v.y)
 			local R = v.r * blocksize
-			local vo = {x = floor(wx), z = floor(wz), R = R, h = v.h, shield = v.shield}
+			local vo = {x = floor(wx), z = floor(wz), R = R, h = v.h, shield = v.shield,
+				cx = v.x, cy = v.y}
 			local r = function(k) return hrand(vo, k) end
 			if vo.shield then
 				-- broad caldera, lava lake, many long flows, shallow gullies
@@ -647,28 +666,6 @@ local function volcanoes()
 			if not LAVA_FLOWS then vo.nflows = 0 end
 			vo.ngully = max(8, floor(R / 40))
 			vo.seed = (vo.x * 92821 + vo.z * 68917) % 4294967296
-			-- some volcanoes run lava down their creek beds instead of water
-			-- (not where the upper flanks are under snow and ice)
-			vo.lava_creeks = S.lava_creeks and r(20) < 0.35 and not icy(v, vo) or nil
-			if vo.lava_creeks then
-				-- lakes and sea near the creeks (grid cells, so every chunk
-				-- agrees): lava keeps well away from them
-				local wet, nw = {}, 0
-				local rr = math.ceil((R * 0.6 + 24) / blocksize) + 4
-				for cz = max(v.y - rr, 0), min(v.y + rr, Z - 1) do
-					for cx = max(v.x - rr, 0), min(v.x + rr, X - 1) do
-						if (cx - v.x) ^ 2 + (cz - v.y) ^ 2 <= rr * rr then
-							local ci = index(cx, cz)
-							if lakes[ci] > dem[ci] + 0.5 or dem[ci] < G.sea + 3 then
-								local wx2, wz2 = G.cell_to_world(cx, cz)
-								wet[nw + 1], wet[nw + 2] = wx2, wz2
-								nw = nw + 2
-							end
-						end
-					end
-				end
-				vo.wet = wet
-			end
 			vo.ph = {}
 			for k = 1, 6 do vo.ph[k] = r(10 + k) * 2 * pi end
 			vo.flows = {}
@@ -687,6 +684,7 @@ local function volcanoes()
 	end
 	return active_volcanoes
 end
+G.volcanoes = volcanoes
 
 -- Node-level detail on active volcanoes: radial gullies, lava flow tongues,
 -- an ash cap, and an irregular crater with a raised rim holding lava, a
@@ -823,71 +821,6 @@ local function shape_volcano(v, x0, z0, nx, nz, H, WS, GEO, LAVA, RD, sea, dry)
 				GEO[j] = g
 			end
 		end
-	end
-end
-
--- Lava creeks: on some volcanoes the creeks on the upper flanks run with
--- lava instead of water. Where a lava creek ends, the cooled lava has
--- built a dam (the flow's toe) higher than the lava, so it pools there and
--- does not run on down the bed (flowing liquid that falls renews itself);
--- below that the bed is dry for a stretch (LC_GAP nodes) and then the
--- water comes back, so lava never meets water. Not inside the crater,
--- which has its own liquid.
-local LC_GAP = 24
-local LCG = {} -- (columns of the dry stretch)
-local function lava_creeks(v, x0, z0, nx, nz, H, WS, LAVA)
-	if v.lake_level then return end -- (a crater lake would meet the lava)
-	-- (and none near lakes or the sea: v.wet)
-	local R = v.R
-	local r1 = R * 0.6
-	local rin = v.rc * 1.5
-	local wet = v.wet
-	local keepw2 = (2.5 * blocksize) ^ 2         -- water kept this near
-	local keep2 = (2.5 * blocksize + LC_GAP) ^ 2 -- lava only beyond this
-	local j, ng = 0, 0
-	for z = z0, z0 + nz - 1 do
-		local dz = z - v.z
-		for x = x0, x0 + nx - 1 do
-			j = j + 1
-			local dx = x - v.x
-			local d2 = dx * dx + dz * dz
-			if d2 < (r1 + LC_GAP) ^ 2 and d2 > rin * rin then
-				local w = WS[j]
-				if w > H[j] then
-					-- distance to the nearest lake or sea cell: near it the
-					-- water stays; further out a dry stretch; then lava
-					local dw = 1e18
-					for k = 1, #wet, 2 do
-						local ex, ez = x - wet[k], z - wet[k + 1]
-						local e2 = ex * ex + ez * ez
-						if e2 < dw then dw = e2 end
-					end
-					if dw >= keepw2 then
-						if d2 < r1 * r1 and dw >= keep2 then
-							local l = floor(w)
-							if not LAVA[j] or LAVA[j] < l then LAVA[j] = l end
-						else
-							ng = ng + 1; LCG[ng] = j
-						end
-						WS[j] = -1e9
-					end
-				end
-			end
-		end
-	end
-	-- the dam: dry-stretch columns near the lava rise above it
-	for k = 1, ng do
-		local c = LCG[k]
-		local cx = (c - 1) % nx
-		local cz = (c - 1 - cx) / nx
-		local top = -1e9
-		for oz = max(cz - 2, 0), min(cz + 2, nz - 1) do
-			for ox = max(cx - 2, 0), min(cx + 2, nx - 1) do
-				local l = LAVA[oz * nx + ox + 1]
-				if l and l > top then top = l end
-			end
-		end
-		if top > -1e9 and H[c] < top + 1 then H[c] = top + 1 end
 	end
 end
 
@@ -2197,6 +2130,19 @@ end
 -- Expanded work area (RELAX more on each side) and its arrays.
 local EH, EWS, EGEO, ELAVA, ERD, ERW, ECD, CSRC = {}, {}, {}, {}, {}, {}, {}, {}
 
+-- Stream passes: fn(ctx) runs in the column generation once the streams
+-- are settled (relaxed, contained) and before stagnant water is drained.
+-- ctx (reused): x0, z0, nx, nz, x1, z1 (the work area, wider than the
+-- requested one), and per work-area column (index 1 .. nx*nz, x fastest)
+-- H (ground), WS (water level; -1e9 for none), LAVA (lava level, or false),
+-- GEO (flags); volcanoes (active volcanoes, see G.volcanoes). A pass may
+-- change H, WS and LAVA.
+G.stream_passes = {}
+function G.add_stream_pass(fn)
+	G.stream_passes[#G.stream_passes + 1] = fn
+end
+local SPCTX = {H = EH, WS = EWS, LAVA = ELAVA, GEO = EGEO}
+
 ----------------------------------------------------------------------------
 -- Crags: jagged summits on high ground. Ridged noise (1 - |n|, sharpened)
 -- is added on top of the columns: knife-edge aretes ~90 nodes apart, and
@@ -2717,14 +2663,13 @@ function G.generate_columns(x0, z0, nx, nz, H, WS, MM, nowater)
 	end
 	contain_water(enx, enz, EH, EWS, sea, ERD)
 	relax_streams(ex0, ez0, enx, enz, EH, EWS, ERD, ECD, sea)
-	if S.lava_creeks then
-		for k = 1, #vols do
-			local v = vols[k]
-			if v.lava_creeks and v.x + v.R >= ex0 and v.x - v.R <= x1
-					and v.z + v.R >= ez0 and v.z - v.R <= z1 then
-				lava_creeks(v, ex0, ez0, enx, enz, EH, EWS, ELAVA)
-			end
-		end
+	-- feature mods' stream passes (geoform_lava)
+	local sps = G.stream_passes
+	if sps[1] then
+		local ctx = SPCTX
+		ctx.x0, ctx.z0, ctx.nx, ctx.nz, ctx.x1, ctx.z1 = ex0, ez0, enx, enz, x1, z1
+		ctx.volcanoes = vols
+		for i = 1, #sps do sps[i](ctx) end
 	end
 	drain_streams(enx, enz, EH, EWS, ERD, sea)
 	if CR_AMP > 0 then crags(ex0, ez0, enx, enz, EH, EWS, ERD, EGEO, sea) end

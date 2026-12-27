@@ -63,7 +63,10 @@ per world like any mod:
 | `geoform_palette` | Geoform's own biomes, trees and climate-coloured grass (Minetest Game) | |
 | `geoform_autumn` | autumn colours on broadleaf trees in cool country | `geoform_palette` |
 | `geoform_snow` | snow by climate: patchy when cool, complete when cold | `geoform_palette` |
-| `geoform_glaciers` | glacial valleys, fjords and moraines (grid feature) | |
+| `geoform_glaciers` | glacial valleys, fjords and moraines with erratic boulders (grid feature) | |
+| `geoform_wetlands` | river deltas (grid feature), and marshes with pools, oxbow lakes, reeds and lilies | |
+| `geoform_atolls` | atolls on sunken volcanoes in warm seas (grid feature), with coral | |
+| `geoform_lava` | lava creeks on some active volcanoes | |
 | `geoform_waterfalls` | spray and a roar at the foot of waterfalls | |
 | `geoform_clouds` | a cloud base that suits the world's relief | |
 | `geoform_quakes` | earthquakes on seismic ground, and the springs they open | |
@@ -84,13 +87,29 @@ finds the hooks in `geoform.mapgen`:
 - `geoform.mapgen.register_tree_hook(fn)`: `fn(key, heat, x, z)` is asked
   for each tree a decoration places (with `geoform_palette`) and may
   return a schematic handle to place instead.
+- `geoform.mapgen.register_column_pass(fn)`: `fn(ctx)` runs whenever the
+  mapgen works out a column of chunks' ground heights, before the terrain
+  fill, and may lower or raise heights and water levels (marsh pools).
+- `geoform.mapgen.register_feature_pass(fn, order)`: `fn(ctx)` runs for
+  every chunk right after the decorations, in `order` (coral, boulders,
+  reeds).
 - `geoform.mapgen.register_surface_pass(fn)`: `fn(ctx)` runs for each
-  chunk reaching the surface, after the decorations and before the grass
+  chunk reaching the surface, after the ore veins and before the grass
   is coloured, with the chunk's node data, bounds and per-column ground
-  height, water level and heat (see the comment in `geoform/mapgen.lua`).
-In the main environment, `geoform.register_pregen_step(name, stage, fn)`
+  height, water level and heat.
+- `geoform.mapgen.register_stream_pass(make)`: `make(G)` returns `fn(ctx)`,
+  run inside the world grid's column generation once the streams are
+  settled (lava creeks); register the same `make` in the main
+  environment with `geoform.register_stream_pass(make)`, so the server's
+  copy of the grid agrees.
+- `geoform.mapgen.grid` is the world grid (`geoform/grid.lua`) and
+  `geoform.mapgen.resolve(name)` a node's content id.
+What each `ctx` holds is in the comments in `geoform/mapgen.lua` and
+`geoform/grid.lua`.
+In the main environment, `geoform.register_pregen_step(name, stage, fn, order)`
 adds a grid feature (stages and what `fn` gets are described in
-`geoform/init.lua`), and `geoform.schematic_table(def)` and
+`geoform/init.lua`), `geoform.world_setting(name, default)` reads a
+setting that is kept fixed per world, and `geoform.schematic_table(def)` and
 `geoform.schematic_variants(t, replacements, key)` register copies of a
 decoration's schematic in the same fixed variants Geoform uses.
 In the main environment, `geoform.register_biome_set(fn)` runs `fn` once
@@ -161,7 +180,7 @@ once the palette has replaced the game's biomes (a mod that depends on
      island chains grow longer, their older islands worn and sunk. Some
      active volcanoes run lava down the creeks on their upper flanks,
      with a dry stretch below before the water comes back
-     (`lava_creeks`); never where the upper flanks are under snow and
+     (`geoform_lava`); never where the upper flanks are under snow and
      ice.
    - Other layouts: warped Voronoi plates with 1 to 4 continents placed
      apart (`continent_layout = continents`), or land spread over the map
@@ -403,7 +422,7 @@ Mesas and buttes (`mesas`):
   the rest of the terrain, so it adds no pregeneration time and costs
   nothing outside deserts.
 
-Atolls (`atolls`):
+Atolls (`geoform_atolls`):
 - An old volcano in a warm sea (`atoll_heat`) whose summit has sunk to
   about sea level becomes an atoll: the reef kept growing at the surface
   while it sank. The summit is replaced by a shallow lagoon, ringed by a
@@ -411,7 +430,7 @@ Atolls (`atolls`):
   reef front drops steeply into deep water outside. The lagoon floor and
   reef front are partly coral blocks and rooted corals.
 
-Deltas and marshes (`wetlands`):
+Deltas and marshes (`geoform_wetlands`):
 - A share of the large rivers that reach the open ocean (`delta_share`,
   half by default; never into lakes or basins below sea level) build a
   delta: a fan of low land, up to about 400 nodes out from the mouth,
@@ -420,7 +439,7 @@ Deltas and marshes (`wetlands`):
   back in. At map time the fan is cut by branching channels at sea level.
 - Deltas and glacial valleys are added to the finished landscape, after
   the canyons are placed, and the rivers are re-routed only where they
-  changed the ground. So turning either on leaves the rest of the world,
+  changed the ground. So enabling either mod leaves the rest of the world,
   its canyons and their waterfalls included, as it would be without.
 - Low flat ground beside large rivers (the floodplain, up to four cells
   out and a few nodes above the river), low coastal flats and deltas

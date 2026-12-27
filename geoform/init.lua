@@ -61,6 +61,15 @@ local function setting(name, default)
 	return v
 end
 
+-- A feature mod's own world setting: geoform_<name> from minetest.conf,
+-- snapshotted in the world's geoform.conf on first use like Geoform's own
+-- (for settings that shape the grid). Call at load time.
+function geoform.world_setting(name, default)
+	local v = setting(name, default)
+	wconf:write()
+	return v
+end
+
 -- The world seed is the plate time (seed 0 = one
 -- supercontinent, 1000 = furthest apart, in subcontinents, 2000 = gathered
 -- into a new supercontinent, which then breaks up again, and so on; see
@@ -95,7 +104,6 @@ local S = {
 	basins = setting("basins", true),
 	lake_evaporation = setting("lake_evaporation", 3.0),
 	-- some active volcanoes have lava running down their creek beds
-	lava_creeks = setting("lava_creeks", true),
 	-- the highest summits are always snow, ice or bare rock
 	alpine_snow = setting("alpine_snow", true),
 	-- the wind always blows from the west; north of the equator moisture
@@ -106,12 +114,6 @@ local S = {
 	-- with geology, the share of the game's own scattered metal ores (and
 	-- coal) that is kept, so the province veins decide where ore is
 	scattered_ore_share = setting("scattered_ore_share", 0.25),
-	-- river deltas, and marshes on floodplains, low coasts and deltas
-	wetlands = setting("wetlands", true),
-	delta_share = setting("delta_share", 0.5),
-	-- sunken volcanoes in warm seas become atolls
-	atolls = setting("atolls", true),
-	atoll_heat = setting("atoll_heat", 62),
 	-- flat-topped mesas and buttes with banded cliffs in hot deserts
 	mesas = setting("mesas", true),
 	-- slot canyons that wind, pinch and widen, with undercut walls
@@ -343,26 +345,66 @@ core.register_chatcommand("geoform_biomes", {
 -- (unless the world's geoform.conf sets <name> = false) and records the
 -- names in the grid's meta.json (features, comma-separated); a grid is built once, so enabling or
 -- disabling such a mod later changes nothing in that world.
+-- Steps of a stage run by `order` (default 0), then in registration order;
+-- a mod may register several steps under one name.
 -- Stages:
---   landscape  after the canyons, before deltas and wetlands. ctx: model
+--   landscape  after the canyons, on the finished landscape. ctx: model
 --              (the eroded grid), geo, heat (sea-level biome heat per cell,
 --              may be nil), settings (geoform.settings), chill (altitude
---              chill per node of height), conf (global settings), log.
---              fn returns true if it changed the ground (the rivers are
---              then re-routed where it did).
+--              chill per node of height), conf (global settings), log,
+--              seed (32-bit), X, Y (grid size), estuaries (cells of the
+--              estuary mouths). fn returns true if it changed the ground
+--              (the rivers are then re-routed where it did).
+--   climate    once the biome climate is known (worlds with a climate
+--              model only). ctx: model, maps (the maps being saved: add
+--              one with maps[name] = ctx.pack(values, bytes, signed)),
+--              heat (biome heat per cell, stored +50), hum (humidity),
+--              volcanoes (meta.json's list: set fields to keep them),
+--              settings, conf, log, X, Y.
 local PREGEN_STEPS = {}
-function geoform.register_pregen_step(name, stage, fn)
-	PREGEN_STEPS[#PREGEN_STEPS + 1] = {name = name, stage = stage, fn = fn}
+function geoform.register_pregen_step(name, stage, fn, order)
+	PREGEN_STEPS[#PREGEN_STEPS + 1] = {name = name, stage = stage, fn = fn,
+		order = order or 0, n = #PREGEN_STEPS}
 end
 
 -- Runs a stage's steps (from pregenerate.lua); adds their names to ran.
 function geoform.run_pregen_steps(stage, ctx, ran)
+	local list = {}
 	for _, s in ipairs(PREGEN_STEPS) do
-		if s.stage == stage and wconf:get_bool(s.name, true) then
-			if s.fn(ctx) then ctx.model:reflow() end
+		if s.stage == stage and wconf:get_bool(s.name, true) then list[#list + 1] = s end
+	end
+	table.sort(list, function(a, b)
+		if a.order ~= b.order then return a.order < b.order end
+		return a.n < b.n
+	end)
+	local seen = {}
+	for _, n in ipairs(ran) do seen[n] = true end
+	for _, s in ipairs(list) do
+		if s.fn(ctx) then ctx.model:reflow() end
+		if not seen[s.name] then
+			seen[s.name] = true
 			ran[#ran + 1] = s.name
 		end
 	end
+end
+
+-- Stream passes (geoform_lava): fn(G) is called with each loaded copy of
+-- the world grid (here, and in every mapgen thread through
+-- geoform.mapgen.register_stream_pass) and returns fn(ctx), run in the
+-- grid's column generation after the streams are settled and before they
+-- are drained (see grid.lua, G.add_stream_pass).
+local STREAM_PASSES = {}
+local G
+function geoform.register_stream_pass(make)
+	STREAM_PASSES[#STREAM_PASSES + 1] = make
+	if G then G.add_stream_pass(make(G)) end
+end
+local function load_G()
+	if not G then
+		G = dofile(modpath .. "/grid.lua")
+		for _, make in ipairs(STREAM_PASSES) do G.add_stream_pass(make(G)) end
+	end
+	return G
 end
 
 core.register_on_mods_loaded(function()
@@ -373,9 +415,11 @@ core.register_on_mods_loaded(function()
 		if type(meta.features) == "string" then
 			local built, now = {}, {}
 			for n in meta.features:gmatch("[^,]+") do built[n] = true end
+			local warned = {}
 			for _, s in ipairs(PREGEN_STEPS) do
 				now[s.name] = true
-				if not built[s.name] then
+				if not built[s.name] and not warned[s.name] then
+					warned[s.name] = true
 					core.log("warning", ("[geoform] This world's grid was built without %s; "
 						.. "it applies only to new worlds"):format(s.name))
 				end
@@ -565,7 +609,6 @@ core.register_mapgen_script(modpath .. "/mapgen.lua")
 -- Spawn on gentle dry land near the origin.
 ----------------------------------------------------------------------------
 
-local G
 local PATCH = 64
 local H, WS = {}, {}
 
@@ -586,7 +629,7 @@ local function search_patch(px, pz)
 end
 
 local function find_spawn()
-	G = G or dofile(modpath .. "/grid.lua")
+	load_G()
 	local x, z, dx, dz = 0, 0, 0, -1
 	for _ = 1, 4000 do
 		local p = search_patch(x * PATCH - PATCH / 2, z * PATCH - PATCH / 2)
@@ -600,7 +643,7 @@ local function find_spawn()
 end
 geoform.find_spawn = find_spawn
 geoform.grid = function()
-	G = G or dofile(modpath .. "/grid.lua")
+	load_G()
 	return G
 end
 

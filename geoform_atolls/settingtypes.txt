@@ -1,0 +1,4 @@
+# Lowest biome heat at sea level where atolls form (reef-building coral
+# needs warm water; Minetest Game biomes use 0-100). Takes effect for new
+# worlds.
+geoform_atoll_heat (Atoll water heat) float 62 0 100

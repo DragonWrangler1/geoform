@@ -105,13 +105,6 @@ geoform_max_depth (Deepest sea floor) int 200 0 30000
 
 # Mantle plumes that leave chains of volcanic islands.
 geoform_hotspots (Hotspots) int 12 0 64
-# Atolls: old volcanoes in warm seas whose summit has sunk to about sea
-# level become a ring of reef and sand islets round a shallow lagoon, with
-# coral on the lagoon floor and the reef front.
-geoform_atolls (Atolls) bool true
-# Lowest biome heat at sea level where atolls form (reef-building coral
-# needs warm water; Minetest Game biomes use 0-100).
-geoform_atoll_heat (Atoll water heat) float 62 0 100
 
 [Landforms]
 # More (positive) or fewer (negative) flat plains in stable continental
@@ -206,12 +199,6 @@ geoform_basins (Closed basins and salt lakes) bool true
 # Higher: more lakes in dry country shrink or dry out.
 geoform_lake_evaporation (Lake evaporation) float 3.0 0.0 20.0
 
-# Some active volcanoes have lava running down the creek beds on their
-# upper flanks (with a dry stretch below, before the water comes back).
-# Not on volcanoes whose upper flanks are under snow and ice.
-#
-geoform_lava_creeks (Lava creeks on volcanoes) bool true
-
 # Mountain climate scaled to the world's heights: with the tallest summits
 # (600) as Everest, biomes cool geoform_alpine_chill per node
 # instead of geoform_altitude_chill. Snowline near 290 on the
@@ -252,15 +239,3 @@ geoform_geology (Bedrock and ores from the plate history) bool true
 # old worn-down belts. 1 keeps all of them. Set before the world is first
 # started.
 geoform_scattered_ore_share (Share of the game's scattered ores kept) float 0.25 0 1
-# Wetlands: some large rivers build a delta, a fan of low land, out over
-# the shallow sea at their mouth, crossed by branching channels. Low flat
-# ground beside large rivers, low coastal flats and deltas in humid
-# climates become marshes with shallow pools, reeds and water lilies.
-#
-geoform_wetlands (Deltas and marshes) bool true
-# Share of the large rivers reaching the open sea that build a delta
-# (where the sea in front is shallow enough). Takes effect for new worlds.
-geoform_delta_share (Delta share) float 0.5 0.0 1.0
-# Pools, channels and marsh plants in wetlands, at map time (the deltas
-# themselves are part of the world grid).
-geoform_marshes (Marsh detail) bool true
