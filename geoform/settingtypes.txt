@@ -106,6 +106,11 @@ geoform_climate_local_variation (Local climate variation) float 0.15 0 1
 geoform_river_erosion_coef (River erosion coefficient) float 0.5 0.0 10.0
 geoform_river_erosion_power (River erosion power) float 0.4 0.0 1.0
 geoform_diffusive_erosion (Hillslope diffusion) float 0.5 0.0 10.0
+# How easily rivers carry the material eroded upstream. Where they cannot
+# carry it all they lay it down: fans where streams leave the mountains,
+# broad valley floors along large rivers, deltas in lakes and the sea.
+# Lower = more deposition; 0 = none (rivers only cut down).
+geoform_sediment_transport (Sediment transport) float 1 0 100
 # Lithosphere rigidity, in grid cells.
 geoform_compensation_radius (Isostatic compensation radius) float 50 1 500
 geoform_evol_time (Evolution time) float 10 0 100

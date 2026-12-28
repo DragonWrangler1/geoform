@@ -245,6 +245,11 @@ In the main environment (all described in `geoform/init.lua`):
    - Each step runs the original terrainlib loop: diffusion, flow routing
      with lakes, stream-power erosion, and isostasy toward the current
      tectonic reference.
+   - **Sediment** (`sediment_transport`): the material eroded is carried
+     down the rivers and laid down where they can no longer carry it, so
+     streams build fans where they leave the mountains, large rivers
+     broad, gently sloping valley floors, and rivers fill lakes in from
+     their deltas. Most of it still reaches the sea.
 6. **Young volcanoes** are added after erosion, so they stay sharp cones,
    and rivers route around them. A cone only rises so far above the
    ground around it: tall volcanoes stand in high country. At node level

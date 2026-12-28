@@ -80,6 +80,95 @@ local function erode(model, time)
 	end
 end
 
+-- geoform: sediment transport. Material eroded upstream is carried down
+-- the rivers and laid down where they can no longer carry it: a river
+-- carries its load Qs only while its slope is at least Qs / (kt × Q), with
+-- Q its flow, so heavily loaded streams build steep fans where they leave
+-- the mountains, large rivers build broad, gently sloping valley floors,
+-- and lakes and the coastal sea trap what reaches them (deltas). Run after
+-- 'erode', with dem0 the terrain before it (the material eroded is the
+-- difference). One pass down the river network, in the order of
+-- rivermapper.accumulate: each node once all the nodes draining into it
+-- are done. A node is never raised above any node draining into it, so no
+-- new pits form, nor above the lake around it.
+local function deposit(model, dem0, kt)
+	local mmin, mmax = math.min, math.max
+	local dem, dirs, flow, lakes = model.dem, model.dirs, model.rivers, model.lakes
+	local sea = model.params.sea_level
+	local X, Y = dem.X, dem.Y
+	local N = X * Y
+	local qs, low, nd = model.dep_qs or {}, model.dep_low or {}, model.dep_nd or {}
+	model.dep_qs, model.dep_low, model.dep_nd = qs, low, nd
+	for i = 1, N do qs[i], low[i], nd[i] = 0, 1e9, 0 end
+	for i = 1, N do
+		local d = dirs[i]
+		if d == 1 then nd[i + X] = nd[i + X] + 1
+		elseif d == 2 then nd[i + 1] = nd[i + 1] + 1
+		elseif d == 3 then nd[i - X] = nd[i - X] + 1
+		elseif d == 4 then nd[i - 1] = nd[i - 1] + 1 end
+	end
+	local total_in, total_laid = 0, 0
+	for i0 = 1, N do
+		if nd[i0] == 0 then
+			local i = i0
+			while true do
+				-- node i: all its donors are done
+				local h = dem[i]
+				local e = dem0[i] - h
+				if e < 0 then e = 0 end
+				total_in = total_in + e
+				local load = qs[i] + e
+				local d = dirs[i]
+				local r = 0
+				if d == 1 then r = i + X elseif d == 2 then r = i + 1
+				elseif d == 3 then r = i - X elseif d == 4 then r = i - 1 end
+				if r == 0 then
+					-- the sea (or the map edge): a shelf builds up to just
+					-- below sea level, the rest is carried out to sea
+					if h < sea - 1 and load > 0 then
+						local dd = mmin(load, sea - 1 - h)
+						dem[i] = h + dd
+						total_laid = total_laid + dd
+					end
+					break
+				end
+				if load > 0 then
+					local lake = lakes[i]
+					local top
+					-- (a lake: its surface above the ground as it was before
+					-- this erosion step, since 'erode' set the surface of
+					-- every node to at least that)
+					if lake > dem0[i] + 0.5 then
+						-- still water: the load settles, levelling the bed
+						-- with the next node down, up to the lake surface
+						top = mmin(dem[r], lake)
+					else
+						top = dem[r] + load / (kt * mmax(flow[i], 1))
+					end
+					top = mmin(top, low[i])
+					local dd = top - h
+					if dd > 0 then
+						if dd > load then dd = load end
+						h = h + dd
+						dem[i] = h
+						load = load - dd
+						total_laid = total_laid + dd
+					end
+				end
+				qs[r] = qs[r] + load
+				if h < low[r] then low[r] = h end
+				-- (a confluence waits for its last donor; its count stays
+				-- at 1, not 0, so the outer loop does not take it for a
+				-- source)
+				local n = nd[r]
+				if n > 1 then nd[r] = n - 1; break end
+				i = r
+			end
+		end
+	end
+	return total_in, total_laid
+end
+
 local function diffuse(model, time)
 	-- Apply diffusion using finite differences methods
 	-- Adapted for small radiuses
@@ -293,6 +382,7 @@ end
 
 local evol_model_mt = {
 	erode = erode,
+	deposit = deposit,
 	diffuse = diffuse,
 	flow = flow,
 	reflow = reflow,

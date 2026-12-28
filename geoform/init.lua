@@ -138,6 +138,7 @@ local S = {
 	erosion_K = setting("river_erosion_coef", 0.5),
 	erosion_m = setting("river_erosion_power", 0.4),
 	diffusion = setting("diffusive_erosion", 0.5),
+	sediment = setting("sediment_transport", 1),
 	compensation_radius = setting("compensation_radius", 50),
 	evol_time = setting("evol_time", 10),
 	evol_time_step = setting("evol_time_step", 1),

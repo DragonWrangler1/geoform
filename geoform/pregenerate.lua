@@ -239,6 +239,8 @@ local function pregenerate()
 		end
 	end
 
+	local dem0 = S.sediment > 0 and {} or nil
+	local sed_in, sed_laid = 0, 0
 	local niter = math.max(1, math.ceil(S.evol_time / S.evol_time_step))
 	local dt = S.evol_time / niter
 	local ref_new = {X = X, Y = Y}
@@ -248,7 +250,16 @@ local function pregenerate()
 		smooth_local(3)
 		update_rain()
 		model:flow()
+		if S.sediment > 0 then
+			-- (the terrain before erosion: the material eroded is the
+			-- difference, carried down and laid down by model:deposit)
+			for i = 1, N do dem0[i] = dem[i] end
+		end
 		model:erode(dt)
+		if S.sediment > 0 then
+			local eroded, laid = model:deposit(dem0, S.sediment)
+			sed_in, sed_laid = sed_in + eroded, sed_laid + laid
+		end
 		if it < niter then
 			-- Apply this step's tectonic uplift, then let isostasy pull the
 			-- large-scale shape toward the new reference.
@@ -262,6 +273,11 @@ local function pregenerate()
 		end
 		log(("evolution step %d/%d (%.1f s)"):format(it, niter, (core.get_us_time() - t1) / 1e6))
 	end
+	if S.sediment > 0 then
+		log(("sediment: %.0f%% of the eroded material laid down on land, in lakes and on shelves")
+			:format(100 * sed_laid / math.max(sed_in, 1)))
+	end
+	dem0 = nil
 	collect()
 	-- Young volcanoes sit on top of the eroded landscape; rivers are
 	-- routed around them by the final flow pass.
