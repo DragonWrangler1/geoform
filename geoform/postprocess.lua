@@ -325,6 +325,7 @@ function P.estuaries(model, sea, fmin, o)
 	local X, Y = dem.X, dem.Y
 	local N = X * Y
 	local maxlen, maxw = o.maxlen or 30, o.maxw or 5
+	local cs = o.cell_scale or 1 -- (lengths are for cells of 30 nodes)
 	local skip = o.skip or {} -- (river mouths on a delta)
 	local mouths = {}
 	for i = 1, N do
@@ -338,8 +339,8 @@ function P.estuaries(model, sea, fmin, o)
 	for _, m in ipairs(mouths) do
 		local F = flow[m]
 		local g = log(F / fmin) / log(2) -- doublings above the threshold
-		local len = min(maxlen, floor(5 + 4 * g))
-		local W = min(maxw, 0.8 + 0.7 * g)
+		local len = max(1, floor(min(maxlen, 5 + 4 * g) * cs))
+		local W = min(maxw, 0.8 + 0.7 * g) * cs
 		-- the main stem, upstream from the mouth
 		local path = {m}
 		local c = m

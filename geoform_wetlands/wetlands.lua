@@ -86,6 +86,7 @@ local function deltas(model, sea, fmin, share, seed, mark, where, cell, estuarie
 		local ux, uy = jx - ix, jy - iy -- out to sea
 		local g = log((est and est.flow or flow[i]) / fmin) / log(2)
 		local R = min(420, 120 + 90 * g) / cell -- (in nodes, then cells)
+		local min_shallow = math.max(1, 4 * (30 / cell) ^ 2) -- (4 cells of 30 nodes)
 		local r = math.ceil(R)
 		-- only into open sea with some shallow water: much of the fan area
 		-- must be sea
@@ -105,10 +106,10 @@ local function deltas(model, sea, fmin, share, seed, mark, where, cell, estuarie
 				end
 			end
 		end
-		if not (nsea >= 0.4 * ncell and nshallow >= 4) and carved then
+		if not (nsea >= 0.4 * ncell and nshallow >= min_shallow) and carved then
 			for q, v in pairs(carved) do dem[q] = v end
 		end
-		if nsea >= 0.4 * ncell and nshallow >= 4 then
+		if nsea >= 0.4 * ncell and nshallow >= min_shallow then
 			count = count + 1
 			if where then where[#where + 1] = {ix, iy} end
 			mark[i] = 1
@@ -146,11 +147,13 @@ end
 -- ground beside large rivers, up to 4 cells out and a few nodes above the
 -- river), low coastal flats and delta fans. Scaled down in dry climates.
 -- hum: biome humidity per cell (0..100). Returns the array.
-local function wetlands(model, sea, fbig, hum, mark, VS)
+local function wetlands(model, sea, fbig, hum, mark, VS, cell)
 	local dem, lakes, flow = model.dem, model.lakes, model.rivers
 	local X, Y = dem.X, dem.Y
 	local N = X * Y
 	local wet, lvl, dist = {}, {}, {}
+	-- (marshes reach 120 nodes from the big rivers, 4 cells of 30 nodes)
+	local reach = 120 / (cell or 30)
 	local queue, nq = {}, 0
 	for i = 1, N do
 		wet[i] = 0
@@ -166,7 +169,7 @@ local function wetlands(model, sea, fbig, hum, mark, VS)
 	while q <= nq do
 		local c = queue[q]; q = q + 1
 		local d = dist[c] + 1
-		if d <= 4 then
+		if d <= reach then
 			local x = (c - 1) % X
 			local function visit(k)
 				if dist[k] > d then
@@ -188,8 +191,8 @@ local function wetlands(model, sea, fbig, hum, mark, VS)
 			w = 1
 		end
 		if h > sea and lakes[i] <= h + 0.5 then
-			if dist[i] <= 4 and h - lvl[i] <= 3 * VS then
-				w = 0.9 * (1 - dist[i] / 5)
+			if dist[i] <= reach and h - lvl[i] <= 3 * VS then
+				w = 0.9 * (1 - dist[i] / (reach * 1.25))
 			end
 			if h <= sea + 3 * VS then w = max(w, 0.5) end
 		end

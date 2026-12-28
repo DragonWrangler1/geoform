@@ -27,7 +27,9 @@ local floor, ceil, max, min, exp, log, sqrt = math.floor, math.ceil, math.max,
 	math.min, math.exp, math.log, math.sqrt
 local sin, cos, rad = math.sin, math.cos, math.rad
 
-local F = 4 -- grid cells per coarse climate cell
+-- Grid cells per coarse climate cell: 120 nodes (4 cells of 30 nodes), set
+-- from the cell size in setup.
+local F = 4
 
 -- Coarse grid, wind and sweep order are set up once per world.
 local ctx
@@ -51,6 +53,7 @@ local function wind(Xc, Yc, from)
 end
 
 local function setup(X, Y, p)
+	F = max(1, floor(120 / (p.cell or 30) + 0.5))
 	local Xc, Yc = ceil(X / F), ceil(Y / F)
 	local w = wind(Xc, Yc, p.wind_from)
 	ctx = {X = X, Y = Y, Xc = Xc, Yc = Yc, vx = w.vx, vy = w.vy, order = w.order,
@@ -260,7 +263,9 @@ function M.biome_maps(dem, rain, sea, p)
 	local X, Y = dem.X, dem.Y
 	local noise = ValueNoiseMap({
 		offset = 0, scale = 1, seed = p.seed + 77,
-		spread = {x = 250, y = 250, z = 250}, octaves = 3, persistence = 0.5,
+		-- (7500 nodes, 250 cells of 30 nodes)
+		spread = {x = 7500 / (p.cell or 30), y = 7500 / (p.cell or 30), z = 7500 / (p.cell or 30)},
+		octaves = 3, persistence = 0.5,
 		lacunarity = 2,
 	}, {x = X, y = Y, z = 1}):get_2d_map_flat({x = 0, y = 0})
 	local heat, hum = {}, {}

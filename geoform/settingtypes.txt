@@ -11,6 +11,9 @@ geoform_grid_x_size (Grid X size) int 2062 50 4200
 geoform_grid_z_size (Grid Z size) int 2062 50 4200
 # Nodes per grid cell. Smaller = more detailed rivers and valleys, but
 # pregeneration time and memory grow with the square of grid size.
+# A world of the same size in nodes is the same world at any block size,
+# only more or less detailed: 1031 x 60 previews 2062 x 30 in a quarter
+# of the time.
 geoform_blocksize (Block size) int 30 4 64
 # Put the map centre at 0,0.
 geoform_center (Center the map) bool true

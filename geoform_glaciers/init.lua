@@ -14,7 +14,7 @@ geoform.register_pregen_step("glaciers", "landscape", function(ctx)
 	local chill = S.alpine_snow and (tonumber(ctx.conf.get("alpine_chill")) or 0.24) / S.vscale
 		or ctx.chill
 	local nt, nm = glacial_valleys(ctx.model, ctx.geo, ctx.heat, S.sea_level, chill, S.vscale, 64,
-		{drop = 20})
+		{drop = 20, cell_area = (S.blocksize / 30) ^ 2, cell_width = 30 / S.blocksize})
 	ctx.log(("glaciers: %d trough cells, %d moraines"):format(nt, nm))
 	return true
 end)

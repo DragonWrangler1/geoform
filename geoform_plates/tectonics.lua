@@ -780,7 +780,7 @@ function M.generate(p)
 		local anyb = false
 		for i = 1, N do ba[i] = HIST.BA[i]; if ba[i] > 0 then anyb = true end end
 		if anyb then
-			for _ = 1, 2 do box_blur(ba, tmp, X, Y, 5) end
+			for _ = 1, 2 do box_blur(ba, tmp, X, Y, max(1, floor(W(150) + 0.5))) end
 			local nb = 0
 			for i = 1, N do
 				local b = min(ba[i] * 1.6, 1)
@@ -853,6 +853,10 @@ function M.generate(p)
 	local spacing = W(2200)
 	local taken = {}
 	local cellsz = max(1, floor(spacing))
+	-- With a history: one draw per square of a lattice fixed on the plates
+	-- (where the ground began), the volcano at the arc cell nearest a point
+	-- drawn in the square, so the same volcanoes come at any resolution.
+	local best = {}
 	for i = 1, N do
 		local b = near[i]
 		if b ~= 0 and (role[b] == ROLE_ARC_CONT or role[b] == ROLE_ARC_OCEAN) then
@@ -867,11 +871,15 @@ function M.generate(p)
 					local o = HIST.OI[i]
 					local ox = (o - 1) % X
 					local oy = (o - 1 - ox) / X
-					local key = floor(ox / cellsz) * 100000 + floor(oy / cellsz)
-					if not taken[key] and hrand(o, 1) < 0.02 then
-						taken[key] = true
-						local h = (role[b] == ROLE_ARC_CONT and 260 or 190) * (0.6 + 0.5 * hrand(o, 2)) * VH
-						add_cone(x, y, h, W(520 + 300 * hrand(o, 3)), hrand(o, 4) < 0.6)
+					local kx, ky = floor(ox / spacing), floor(oy / spacing)
+					local key = kx * 100003 + ky
+					if hrand(key, 1) < 0.85 then
+						local tx, ty = (kx + 0.15 + 0.7 * hrand(key, 5)) * spacing,
+							(ky + 0.15 + 0.7 * hrand(key, 6)) * spacing
+						local d2 = (ox - tx) ^ 2 + (oy - ty) ^ 2
+						local c = best[key]
+						if not c then c = {}; best[key] = c end
+						if not c.d2 or d2 < c.d2 then c.d2, c.x, c.y, c.cont = d2, x, y, role[b] == ROLE_ARC_CONT end
 					end
 				else
 					local key = floor(x / cellsz) * 100000 + floor(y / cellsz)
@@ -882,6 +890,17 @@ function M.generate(p)
 					end
 				end
 			end
+		end
+	end
+
+	do
+		local keys = {}
+		for key in pairs(best) do keys[#keys + 1] = key end
+		table.sort(keys)
+		for _, key in ipairs(keys) do
+			local c = best[key]
+			local h = (c.cont and 260 or 190) * (0.6 + 0.5 * hrand(key, 2)) * VH
+			add_cone(c.x, c.y, h, W(520 + 300 * hrand(key, 3)), hrand(key, 4) < 0.6)
 		end
 	end
 

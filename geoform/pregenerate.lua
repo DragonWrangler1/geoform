@@ -119,11 +119,16 @@ local function pregenerate()
 	log(("%s done in %.1f s"):format(source.name, (core.get_us_time() - t0) / 1e6))
 	collect()
 
+	-- Lengths, areas and rates of the landscape model are set for cells of
+	-- 30 nodes and converted with RS (cell size / 30), so a world of the
+	-- same extent comes out the same at any resolution.
+	local RS = S.blocksize / 30
 	-- Small-scale roughness that the rivers organise into drainage networks.
 	local function rough_map(sd)
+		local sp = 160 / RS -- (4800 nodes)
 		return ValueNoiseMap({
 			offset = 0, scale = 1, seed = sd,
-			spread = {x = 160, y = 160, z = 160}, octaves = 6, persistence = 0.55,
+			spread = {x = sp, y = sp, z = sp}, octaves = 6, persistence = 0.55,
 			lacunarity = 2, flags = "eased",
 		}, {x = X, y = Y, z = 1}):get_2d_map_flat({x = 0, y = 0})
 	end
@@ -171,9 +176,12 @@ local function pregenerate()
 		dem[i] = ref[i] + rough[i] * ramp * land
 	end
 
+	-- (river erosion moves upstream as a wave K * A^m cells per unit of
+	-- time, A the catchment in cells; hillslope diffusion is per cell^2)
+	local erosion_K = S.erosion_K * RS ^ (2 * S.erosion_m - 1)
 	local model = EvolutionModel({
-		K = S.erosion_K, m = S.erosion_m, d = S.diffusion,
-		compensation_radius = S.compensation_radius,
+		K = erosion_K, m = S.erosion_m, d = S.diffusion / (RS * RS),
+		compensation_radius = S.compensation_radius / RS,
 		sea_level = S.sea_level,
 		ocean_outlet = true,
 		coarse_isostasy = true,
@@ -192,7 +200,7 @@ local function pregenerate()
 			settings = S, conf = CONF, log = log, seed = seed32, X = X, Y = Y, model = model}, features)
 		if #features > 0 then
 			local K = {}
-			for i = 1, N do K[i] = S.erosion_K * erod[i] end
+			for i = 1, N do K[i] = erosion_K * erod[i] end
 			model.params.K = K
 		end
 	end
@@ -208,8 +216,13 @@ local function pregenerate()
 
 	-- Extra, local smoothing (diffusion) on plains and worn hill country,
 	-- land only: flattens plains and rounds old hills.
+	-- (3 passes a step for cells of 30 nodes: more passes on a finer grid,
+	-- weaker ones on a coarser grid, for the same smoothing in nodes)
+	local sm_amount = 3 / (RS * RS)
+	local sm_passes = math.max(1, math.ceil(sm_amount - 1e-9))
+	local sm_k = sm_amount / sm_passes
 	local sw = {}
-	for i = 1, N do sw[i] = 0.45 * plain[i] + 0.3 * relict_m[i] end
+	for i = 1, N do sw[i] = (0.45 * plain[i] + 0.3 * relict_m[i]) * sm_k end
 	do
 		local np, nr, nl = 0, 0, 0
 		for i = 1, N do
@@ -303,7 +316,7 @@ local function pregenerate()
 	for it = 1, niter do
 		local t1 = core.get_us_time()
 		model:diffuse(dt)
-		smooth_local(3)
+		smooth_local(sm_passes)
 		update_rain()
 		model:flow()
 		if S.sediment > 0 then
@@ -313,7 +326,8 @@ local function pregenerate()
 		end
 		model:erode(dt)
 		if S.sediment > 0 then
-			local eroded, laid = model:deposit(dem0, S.sediment)
+			-- (the slope a load needs is per cell)
+			local eroded, laid = model:deposit(dem0, S.sediment / RS)
 			sed_in, sed_laid = sed_in + eroded, sed_laid + laid
 		end
 		if it < niter then
@@ -365,7 +379,8 @@ local function pregenerate()
 	model:flow()
 	-- Lakes over time: outlets cut down, deltas fill them in.
 	if S.lake_sediment then
-		local nc, nf = post.lake_sediment(model, 0.25, 0.05, 30 * S.vscale, S.sea_level)
+		-- (the cut is ki * sqrt(flow in cells): scaled to 30-node cells)
+		local nc, nf = post.lake_sediment(model, 0.25, 0.05 * RS, 30 * S.vscale, S.sea_level)
 		log(("lakes: %d cut down or partly filled by deltas, %d filled in"):format(nc, nf))
 		model:flow()
 	end
@@ -383,7 +398,8 @@ local function pregenerate()
 	local estuary_cells = {}
 	if S.estuaries then
 		local fmin = math.floor(2.5e6 / (S.blocksize * S.blocksize))
-		log(("%d estuaries"):format(post.estuaries(model, S.sea_level, fmin, {record = estuary_cells})))
+		log(("%d estuaries"):format(post.estuaries(model, S.sea_level, fmin, {record = estuary_cells,
+			cell_scale = 1 / RS})))
 		model:flow()
 	end
 	-- Fewer, larger rivers reach the sea.
@@ -406,12 +422,12 @@ local function pregenerate()
 			local h = heat0[c] - math.max(mdem[c] - sea, 0) * bchill
 			return E * (0.4 + 1.2 * smoothstep(10, 80, h))
 		end
-		local ns, nd = post.terminal_lakes(model, sea, evap, 12)
+		local ns, nd = post.terminal_lakes(model, sea, evap, math.max(1, math.floor(12 / (RS * RS) + 0.5)))
 		log(("lakes: %d shrunk to salt lakes, %d dried out"):format(ns, nd))
 	end
 	if S.basins then
 		log(("closed basins below sea level: %d cells"):format(
-			post.inland_basins(model, tec.geo, S.sea_level, 128, 20)))
+			post.inland_basins(model, tec.geo, S.sea_level, 128, math.max(1, math.floor(20 / (RS * RS) + 0.5)))))
 	end
 
 	-- Canyons: a few large upland rivers have cut a canyon back into the

@@ -45,15 +45,31 @@ local H = {}
 
 local TW = 12      -- history replayed at most this long (12000 seeds)
 local DT = 0.02    -- simulation step (20 seeds)
-local F = 12       -- coarse grid for collisions: cells per coarse cell
-local V0 = 500     -- typical plate speed, cells per unit of time
+-- The history runs on a grid of its own, HR cells on a side for a square
+-- world (other shapes keep the area), whatever the world's resolution, and
+-- its results are resampled to the world's grid. The history is chaotic
+-- (a coast a cell further out can start a collision earlier), so this is
+-- what makes a world of the same extent the same at any resolution.
+local HR = 1031
+-- Lengths below are in cells of a grid of 2062 x 2062 and scaled to the
+-- history grid (see L in H.run).
+local REF = 2062
+local F0 = 12      -- coarse grid for collisions: cells per coarse cell
+local V00 = 500    -- typical plate speed, cells per unit of time
 local MARGIN = 0.1
 local WELD_TAU = 0.06   -- how fast colliding pieces stop pressing in
 local REWORK = 0.8      -- time for the landforms to be reworked after a rift
 
 function H.run(p, env)
-	local X, Y = env.X, env.Y
+	local FX, FY = env.X, env.Y
+	-- (the shape rounded, so that worlds of one shape share a history grid)
+	local asp = floor(FX / FY * 64 + 0.5) / 64
+	local X = max(64, floor(HR * sqrt(asp) + 0.5))
+	local Y = max(64, floor(HR / sqrt(asp) + 0.5))
 	local N = X * Y
+	-- cells of the history grid per cell of a 2062 x 2062 grid
+	local L = sqrt(X * Y) / REF
+	local F, V0 = F0 * L, V00 * L
 	local smoothstep, log = env.smoothstep, env.log
 	local noise_map, box_blur, distance_transform =
 		env.noise_map, env.box_blur, env.distance_transform
@@ -171,7 +187,7 @@ function H.run(p, env)
 			end
 		end
 		for _, pc in pairs(pieces) do
-			pc.rad = pc.rad + 3
+			pc.rad = pc.rad + 3 * L
 			pc.cx, pc.cy = pc.sx, pc.sy -- the base map is the world now
 			pc.th, pc.c, pc.s = 0, 1, 0
 		end
@@ -235,7 +251,7 @@ function H.run(p, env)
 							if v > -0.45 and v < 0.45 then v = v + wr * pv end
 							v = v + wr * B.delta
 							if cut and open > 0 then
-								local ve = (REb[bo] - 3) / (0.07 * R0) + (1 - open) * 3
+								local ve = (REb[bo] - 3 * L) / (0.07 * R0) + (1 - open) * 3
 								if ve < v then v = ve end
 							end
 							local i = y * X + x + 1
@@ -274,7 +290,7 @@ function H.run(p, env)
 			end
 			act[i] = OV[i] >= 2 and 1 or 0
 		end
-		for _ = 1, 2 do box_blur(act, out.tmp2, X, Y, 9) end
+		for _ = 1, 2 do box_blur(act, out.tmp2, X, Y, max(1, floor(9 * L + 0.5))) end
 		for i = 1, N do
 			local a = min(act[i] * 2.5, 1)
 			if a > 0.02 and a >= SUo[i] then
@@ -318,9 +334,13 @@ function H.run(p, env)
 		local Rg = sqrt(gn * 4 / pi)
 		-- rift centres: land cells of the continent, spread out (a rift
 		-- runs between them), so pieces are big, irregular blocks
+		-- (on a lattice fixed in the world, the same at any resolution)
 		local cand = {}
-		for y = 0, Y - 1, 8 do
-			for x = 0, X - 1, 8 do
+		local st = 8 * L
+		for b = 0, math.ceil(Y / st) - 1 do
+			local y = floor(b * st)
+			for a = 0, math.ceil(X / st) - 1 do
+				local x = floor(a * st)
 				local i = y * X + x + 1
 				if SCn[i] > 0.15 and GRn[i] == rg then cand[#cand + 1] = {x = x, y = y} end
 			end
@@ -363,7 +383,7 @@ function H.run(p, env)
 			for x = 0, X - 1 do
 				local i = y * X + x + 1
 				local src = near[i]
-				if src ~= 0 and dist[i] <= 40 then
+				if src ~= 0 and dist[i] <= 40 * L then
 					local g = GRn[src]
 					if g == rg then
 						local ci = eidx_e(x, y)
@@ -977,7 +997,7 @@ function H.run(p, env)
 	local frags = {}
 	for k = 1, #plates do
 		local pl = plates[k]
-		local vx, vy = pl.vx / 700, pl.vy / 700
+		local vx, vy = pl.vx / (700 * L), pl.vy / (700 * L)
 		local vl = sqrt(vx * vx + vy * vy)
 		if vl > 1.3 then vx, vy = vx * 1.3 / vl, vy * 1.3 / vl end
 		frags[k] = {x = pn[k] > 0 and px[k] / pn[k] or X / 2, y = pn[k] > 0 and py[k] / pn[k] or Y / 2,
@@ -986,17 +1006,83 @@ function H.run(p, env)
 	local age = T - B.Te
 	local nrifted = 0
 	for _, pc in pairs(pieces) do if pc.rifted and pc.born == B.Te then nrifted = nrifted + 1 end end
+
+	---------------------------------------------------------------------
+	-- Resampled to the world's grid
+	---------------------------------------------------------------------
+	-- (u, v: a world cell's position on the history grid; h: the nearest
+	-- history cell)
+	local kx, ky = X / FX, Y / FY
+	local FN = FX * FY
+	local HU, HV, HI = {}, {}, {}
+	for y = 0, FY - 1 do
+		local v = (y + 0.5) * ky - 0.5
+		for x = 0, FX - 1 do
+			local i = y * FX + x + 1
+			local u = (x + 0.5) * kx - 0.5
+			HU[i], HV[i], HI[i] = u, v, cidx(u, v)
+		end
+	end
+	local function nearest(a)
+		local o = {}
+		for i = 1, FN do o[i] = a[HI[i]] end
+		return o
+	end
+	-- bilinear; 'far' values (sentinels) are taken from the nearest cell
+	local function linear(a, scale, far)
+		local o = {}
+		for i = 1, FN do
+			local u = min(max(HU[i], 0), X - 1)
+			local v = min(max(HV[i], 0), Y - 1)
+			local x0, y0 = min(floor(u), X - 2), min(floor(v), Y - 2)
+			local fx, fy = u - x0, v - y0
+			local j = y0 * X + x0 + 1
+			local a00, a10, a01, a11 = a[j], a[j + 1], a[j + X], a[j + X + 1]
+			if far and (a00 >= far or a10 >= far or a01 >= far or a11 >= far) then
+				local n = a[HI[i]]
+				o[i] = n >= far and n or n * scale
+			else
+				o[i] = ((a00 * (1 - fx) + a10 * fx) * (1 - fy)
+					+ (a01 * (1 - fx) + a11 * fx) * fy) * scale
+			end
+		end
+		return o
+	end
+	-- a map of history cells (where the ground came from): carried over
+	-- with the world cell's offset within its history cell, so the ground
+	-- moves smoothly and not in blocks of history cells
+	local function cells(a)
+		local o = {}
+		for i = 1, FN do
+			local h = HI[i]
+			local c = a[h]
+			local hx = (h - 1) % X
+			local hy = (h - 1 - hx) / X
+			local cx = (c - 1) % X
+			local cy = (c - 1 - cx) / X
+			local fx = floor((cx + HU[i] - hx + 0.5) / kx)
+			local fy = floor((cy + HV[i] - hy + 0.5) / ky)
+			fx = min(max(fx, 0), FX - 1)
+			fy = min(max(fy, 0), FY - 1)
+			o[i] = fy * FX + fx + 1
+		end
+		return o
+	end
+	local L1 = 1 / sqrt(kx * ky) -- world cells per history cell
+	for _, f in ipairs(frags) do f.x, f.y = (f.x + 0.5) / kx - 0.5, (f.y + 0.5) / ky - 0.5 end
+	local hcx, hcy = ln > 0 and lx / ln or X / 2, ln > 0 and ly / ln or Y / 2
 	return {
-		SC = out.SC, FR = FR, frags = frags, nf = #plates, NC = #plates,
-		OI = out.O0,              -- where the ground began (ancient basement)
-		FI = out.BO,              -- its cell in this epoch's map
-		FIP = out.FIP,            -- and in the previous epoch's map
+		SC = linear(out.SC, 1), FR = nearest(FR), frags = frags, nf = #plates, NC = #plates,
+		OI = cells(out.O0),       -- where the ground began (ancient basement)
+		FI = cells(out.BO),       -- its cell in this epoch's map
+		FIP = cells(out.FIP),     -- and in the previous epoch's map
 		rework = B.e0 and 1 or smoothstep(0, REWORK, age),
 		seed_new = 1000 * (B.e + win * 100), seed_old = 1000 * (B.e - 1 + win * 100),
-		SUs = out.SUs, SUt = out.SUt, RE = out.RE, T = T,
-		BA = out.BA, BT = out.BT, -- seas trapped between continents, and when
-		open = open, cx = ln > 0 and lx / ln or X / 2, cy = ln > 0 and ly / ln or Y / 2,
-		R0 = R0, age = min(T, 1),
+		SUs = linear(out.SUs, 1), SUt = nearest(out.SUt), RE = linear(out.RE, L1, 1e8), T = T,
+		-- seas trapped between continents, and when
+		BA = nearest(out.BA), BT = nearest(out.BT),
+		open = open, cx = (hcx + 0.5) / kx - 0.5, cy = (hcy + 0.5) / ky - 0.5,
+		R0 = R0 * L1, age = min(T, 1),
 		lip = nrifted > 1 and smoothstep(0.004, 0.02, age) * (1 - 0.7 * smoothstep(0.06, 0.45, age)) or 0,
 	}
 end

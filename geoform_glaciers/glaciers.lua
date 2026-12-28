@@ -24,6 +24,9 @@ local function glacial_valleys(model, geo, heat, sea, chill, VS, flag, o)
 	local N = X * Y
 	local drop = (o.drop or 120) * VS
 	local tmin = o.min_ice or 200
+	-- (ice in units of 30-node cells: area of a cell in those, and the
+	-- trough width per such cell in cells)
+	local A, cw = o.cell_area or 1, o.cell_width or 1
 	local down, indeg, ice, ela, left = {}, {}, {}, {}, {}
 	for i = 1, N do indeg[i] = 0 end
 	for i = 1, N do
@@ -33,7 +36,7 @@ local function glacial_valleys(model, geo, heat, sea, chill, VS, flag, o)
 		if k > 0 then indeg[k] = indeg[k] + 1 end
 		ela[i] = sea + (heat[i] - 20) / chill - drop
 		local h = dem[i]
-		ice[i] = h > ela[i] and h > sea and (h - ela[i]) or 0
+		ice[i] = h > ela[i] and h > sea and (h - ela[i]) * A or 0
 	end
 	-- upstream to downstream: each cell passes on what survives melting
 	local queue, qh, qt = {}, 1, 0
@@ -45,7 +48,7 @@ local function glacial_valleys(model, geo, heat, sea, chill, VS, flag, o)
 		local i = queue[qh]; qh = qh + 1
 		order[#order + 1] = i
 		local h = dem[i]
-		local melt = h < ela[i] and (ela[i] - h) * 4 or 0
+		local melt = h < ela[i] and (ela[i] - h) * 4 * A or 0
 		if h <= sea then melt = 1e9 end -- (calves into the sea)
 		local l = ice[i] - melt
 		left[i] = l
@@ -68,7 +71,7 @@ local function glacial_valleys(model, geo, heat, sea, chill, VS, flag, o)
 			local sq = sqrt(q)
 			local D = min(0.9 * sq, 70) * VS
 			-- (ice sheets feed huge glaciers: the trough stays a valley)
-			local Wc = min(1 + 0.05 * sq, 3.5)
+			local Wc = min(1 + 0.05 * sq, 3.5) * cw
 			local fl = orig[i] - D
 			local cx, cy = (i - 1) % X, floor((i - 1) / X)
 			local r = math.ceil(Wc)

@@ -35,7 +35,7 @@ geoform.register_pregen_step("wetlands", "climate", function(ctx)
 	local S, N = ctx.settings, ctx.X * ctx.Y
 	local fbig = math.floor(1e6 / (S.blocksize * S.blocksize))
 	local mark = delta_mark or {}
-	local wet = W.wetlands(ctx.model, S.sea_level, fbig, ctx.hum, mark, S.vscale)
+	local wet = W.wetlands(ctx.model, S.sea_level, fbig, ctx.hum, mark, S.vscale, S.blocksize)
 	local nw = 0
 	for i = 1, N do
 		if wet[i] > 0.05 then nw = nw + 1 end
