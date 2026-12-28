@@ -55,6 +55,7 @@ local function build(G)
 		end
 		if not any then return end
 		local H, WS, RD, RW, LK = ctx.H, ctx.WS, ctx.RD, ctx.RW, ctx.LK
+		local sea = ctx.sea
 		local PX, PZ = G.WBX, G.WBZ
 		local warped = G.warped and G.warped()
 		local j = 0
@@ -93,7 +94,9 @@ local function build(G)
 							local q = 1 - min(u / 0.45, 1)
 							local depth = floor(1 + bed_depth(bw) * (1 - q * q))
 							H[j] = min(H[j], L - depth)
-							if WS[j] < L then WS[j] = L end
+							-- (the river's level, not the one the grid had
+							-- for its own course; a lake's kept)
+							if not LK[j] or WS[j] < L then WS[j] = L end
 							RD[j], RW[j] = 0, bw
 							LK[j] = false
 						else
@@ -106,6 +109,8 @@ local function build(G)
 							local cut = L + 1 + floor(bd)
 							if h > cut + 3 then h = cut + 3 end
 							H[j] = h
+							-- (dry, unless in a lake or the sea)
+							if not LK[j] and h >= sea and WS[j] > h then WS[j] = h end
 							if bd < RD[j] then RD[j] = bd end
 						end
 					elseif od < 4 then
@@ -114,7 +119,7 @@ local function build(G)
 							local u = min(-od / ow, 1)
 							local depth = floor(1 + 0.5 * bed_depth(ow) * min(u / 0.5, 1))
 							H[j] = min(H[j], L - depth)
-							if WS[j] < L then WS[j] = L end
+							if not LK[j] or WS[j] < L then WS[j] = L end
 							LK[j] = true
 						elseif od < 1.5 and H[j] < L + 1 and H[j] >= L - 2 then
 							H[j] = L + 1
