@@ -923,4 +923,7 @@ Based on mapgen_rivers by Gaël de Sailly. `geoform/terrainlib_lua/`
 `polygons.lua` and `heightmap.lua`. Flow routing algorithm: Cordonnier,
 G., Bovy, B., & Braun, J. (2019), Earth Surface Dynamics, 7(2), 549-562.
 
-License: LGPLv3 (see LICENSE), like mapgen_rivers.
+License: code LGPLv3 (see LICENSE), like mapgen_rivers. Media
+(textures, sounds, schematics) CC BY-SA 3.0; LICENSE-media.txt lists each
+file's author. The grass and dry dirt textures are derived from Minetest
+Game's, by TumeniNodes, paramat and BlockMen.

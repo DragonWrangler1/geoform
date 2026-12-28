@@ -1,0 +1,62 @@
+Geoform media license
+=====================
+
+The code of this modpack is licensed under the LGPLv3 (see LICENSE). This
+file covers the media: textures, sounds and schematics.
+
+All media is licensed under Creative Commons Attribution-ShareAlike 3.0
+Unported (CC BY-SA 3.0):
+https://creativecommons.org/licenses/by-sa/3.0/
+
+You are free to share (copy and redistribute the material in any medium or
+format) and adapt (remix, transform, and build upon the material) for any
+purpose, even commercially, under these terms:
+
+* Attribution: you must give appropriate credit, provide a link to the
+  license, and indicate if changes were made.
+* ShareAlike: if you remix, transform, or build upon the material, you must
+  distribute your contributions under the same license as the original.
+* No additional restrictions: you may not apply legal terms or
+  technological measures that legally restrict others from doing anything
+  the license permits.
+
+
+Authors
+-------
+
+DragonWrangler1 (CC BY-SA 3.0), new work:
+
+  geoform_palette/textures/geoform_jungletree.png
+  geoform_palette/textures/geoform_jungletree_top.png
+  geoform_palette/textures/geoform_jungleleaves.png
+  geoform_palette/textures/geoform_jungleleaves_simple.png
+  geoform_palette/textures/geoform_grass_palette.png
+  geoform_palette/schematics/*.mts
+    -- built by geoform_palette/trees.lua
+  geoform_waterfalls/sounds/geoform_waterfall.ogg
+  geoform_quakes/sounds/geoform_rumble.ogg
+
+Derived from Minetest Game textures (CC BY-SA 3.0), recoloured or turned
+to greyscale for the climate tint by DragonWrangler1:
+
+  TumeniNodes:
+    geoform_palette/textures/geoform_grass_tint.png
+      -- from default_grass.png
+    geoform_palette/textures/geoform_dry_dirt.png
+      -- from default_dry_dirt.png
+
+  paramat:
+    geoform_palette/textures/geoform_grass_tint_side.png
+      -- from default_grass_side.png (itself derived from a texture by
+         TumeniNodes)
+    geoform_palette/textures/geoform_dry_grass_1.png .. _5.png
+    geoform_palette/textures/geoform_dry_grass_tint_1.png .. _5.png
+      -- from default_dry_grass_1.png .. _5.png
+
+  BlockMen:
+    geoform_palette/textures/geoform_grass_1.png .. _5.png
+    geoform_palette/textures/geoform_grass_tint_1.png .. _5.png
+      -- from default_grass_1.png .. _5.png
+
+Minetest Game: https://github.com/luanti-org/minetest_game
+(mods/default/README.txt lists the authors of its textures.)
