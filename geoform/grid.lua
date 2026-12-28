@@ -686,6 +686,15 @@ end
 G.blocksize = blocksize
 G.volcano_rand = hrand
 
+-- Ground height (eroded grid) and sea-level biome heat and humidity at a
+-- grid point; the climate is nil in worlds without a climate model.
+function G.cell_point(cx, cz)
+	if not loaded then load() end
+	local i = index(cx, cz)
+	if not cheat then return dem[i] end
+	return dem[i], cheat[i] - 50, G.cell_humidity(i)
+end
+
 -- Active volcanoes, as the column generation shapes them: x, z (centre),
 -- R (radius), cx, cy (grid cell), rc (crater radius), lake_level (a crater
 -- lake's level, once known) and more.

@@ -821,6 +821,8 @@ local function place(player)
 	return true
 end
 core.register_on_newplayer(place)
+
+loadfile(modpath .. "/findbiome.lua")({S = S, CONF = CONF, load_G = load_G, unstick = unstick})
 core.register_on_respawnplayer(function(player)
 	local beds = rawget(_G, "beds")
 	if beds and beds.spawn and beds.spawn[player:get_player_name()] then

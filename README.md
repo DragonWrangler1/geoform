@@ -663,6 +663,25 @@ flat lowland) are only placed on flat ground, and a sunken one only where
 the ground closes it in on all four sides, so they cannot spill down a
 slope.
 
+### Finding a biome
+
+`/geoform_find <biome> [radius] [tp]` finds the nearest spot of a biome
+from where you stand and marks it with a waypoint. It picks gentle dry
+ground with the biome's own surface over the very edge of the biome
+(often a cliff, a river or a moraine), unless none lies within another
+400 nodes. `bog` is enough for
+`geoform:bog`; a partial name lists the matches, and `/geoform_find` alone
+lists every biome the world can have. The radius defaults to 4000 nodes
+(at most 30000); `tp` takes you there (needs the `teleport` privilege),
+and `/geoform_find stop` ends a search.
+
+It works the biome out the way the map generator does, from the world
+grid, without generating anything, so it also finds places nobody has
+visited. A quick test on the grid skips the areas where the biome cannot
+be; the rest are worked out in full, a little each server step. A biome
+close by turns up in a few seconds; a rare one far away can take a
+minute or two.
+
 ### Biome palette (Minetest Game)
 
 With the `geoform_palette` mod enabled, a Minetest Game world uses geoform's own
