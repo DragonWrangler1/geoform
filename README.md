@@ -52,8 +52,10 @@ warmer climate.
 Put this folder in your `mods` directory as `geoform`. For a **new**
 world, enable the modpack (`geoform` alone works too, with simpler
 terrain) and choose the `singlenode` mapgen (Geoform switches to it if needed).
-The first start pregenerates the world grid, which takes one to two
-minutes and up to about 9 GB of memory for the full ±30,000-node world.
+The first start pregenerates the world grid for the full ±30,000-node
+world. The default grid (1031×1031 cells of 60 nodes) takes about a
+quarter of the one to two minutes and 9 GB of memory that the finer
+2062×2062 grid of 30-node cells needs (see Performance).
 It works with Minetest Game and other games that register biomes; no
 mods outside the pack are required.
 
