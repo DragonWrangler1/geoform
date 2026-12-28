@@ -103,9 +103,9 @@ end
 
 local S = {
 	sea_level = tonumber(core.get_mapgen_setting("water_level")) or 1,
-	grid_x = setting("grid_x_size", 2062),
-	grid_z = setting("grid_z_size", 2062),
-	blocksize = setting("blocksize", 30),
+	grid_x = setting("grid_x_size", 1031),
+	grid_z = setting("grid_z_size", 1031),
+	blocksize = setting("blocksize", 60),
 	center = setting("center", true),
 	vscale = setting("vertical_scale", 1.0),
 	relief_scale = setting("relief_scale", 0.5),

@@ -844,9 +844,11 @@ grid folder.
 
 ## Performance
 
-The default map covers the whole Luanti world: a 2062×2062 grid with 30
-nodes per cell (61,860 nodes across). Pregeneration takes one to two
-minutes and needs up to about 9 GB of memory once, on the first start. The result is
+The default map covers the whole Luanti world: a 1031×1031 grid with 60
+nodes per cell (61,860 nodes across). A 2062×2062 grid with 30 nodes per
+cell is the same world with finer rivers and valleys; its pregeneration
+takes one to two minutes and needs up to about 9 GB of memory once, on
+the first start, and the default grid about a quarter of that time. The result is
 stored in `<world>/geoform/`, and the running server then uses
 about 100 MB for it. Worlds made earlier keep their size, because the
 settings are frozen in `<world>/geoform.conf`. In Minetest Game, a chunk

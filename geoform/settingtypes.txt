@@ -4,18 +4,20 @@
 
 [Grid]
 # Grid size in cells. Map width in nodes = grid size * blocksize.
-# The default 2062 x 30 = 61860 nodes covers the whole Luanti world
-# (-30927 to +30927). For a smaller, more detailed world use e.g.
-# 1000 x 15 (15 km, a few seconds to pregenerate).
-geoform_grid_x_size (Grid X size) int 2062 50 4200
-geoform_grid_z_size (Grid Z size) int 2062 50 4200
+# The default 1031 x 60 = 61860 nodes covers the whole Luanti world
+# (-30927 to +30927). 2062 x 30 is the same world in more detail, at
+# about four times the pregeneration time and memory. For a smaller,
+# more detailed world use e.g. 1000 x 15 (15 km, a few seconds to
+# pregenerate).
+geoform_grid_x_size (Grid X size) int 1031 50 4200
+geoform_grid_z_size (Grid Z size) int 1031 50 4200
 # Nodes per grid cell. Smaller = more detailed rivers and valleys, but
 # pregeneration time and memory grow with the square of grid size.
 # A world of the same size in nodes is the same world at any block size,
-# only more or less detailed: 1031 x 60 previews 2062 x 30 in a quarter
-# of the time. Above about 120 only big rivers and features show; such
+# only more or less detailed: 1031 x 60 makes the world of 2062 x 30 in
+# a quarter of the time. Above about 120 only big rivers and features show; such
 # sizes are for quick previews.
-geoform_blocksize (Block size) int 30 4 256
+geoform_blocksize (Block size) int 60 4 256
 # Put the map centre at 0,0.
 geoform_center (Center the map) bool true
 geoform_vertical_scale (Vertical scale) float 1.0 0.25 4.0
