@@ -775,11 +775,49 @@ geoform.grid = function()
 	return G
 end
 
+-- The spawn search knows the ground height only: a tree trunk, rock
+-- leaning out from a cliff or (for the fallback position) the terrain
+-- itself can stand where the player lands. Once the area is generated,
+-- move a player who has not left the spot up to the first two free nodes.
+local UNSTICK_RANGE = 80
+
+local function free(pos)
+	local name = core.get_node(pos).name
+	if name == "ignore" then return nil end
+	local def = core.registered_nodes[name]
+	return not def or (not def.walkable and (def.damage_per_second or 0) <= 0)
+end
+
+local function unstick(name, pos)
+	local base = vector.round(pos)
+	core.emerge_area(base, vector.offset(base, 0, UNSTICK_RANGE, 0), function(_, _, left)
+		if left > 0 then return end
+		local player = core.get_player_by_name(name)
+		if not player or vector.distance(player:get_pos(), pos) > 2 then return end
+		local p = vector.copy(base)
+		for y = base.y, base.y + UNSTICK_RANGE do
+			p.y = y
+			local a = free(p)
+			if a == nil then return end
+			p.y = y + 1
+			local b = free(p)
+			if b == nil then return end
+			if a and b then
+				if y ~= base.y then
+					player:set_pos({x = pos.x, y = y, z = pos.z})
+				end
+				return
+			end
+		end
+	end)
+end
+
 local spawn_pos
 local function place(player)
 	if core.settings:get("static_spawnpoint") then return false end
 	spawn_pos = spawn_pos or find_spawn()
 	player:set_pos(spawn_pos)
+	unstick(player:get_player_name(), spawn_pos)
 	return true
 end
 core.register_on_newplayer(place)
