@@ -530,31 +530,42 @@ function P.tint()
 	for n in pairs(TINTED) do names[#names + 1] = n end
 	core.ipc_set("geoform:grass_tint", names)
 
-	-- Dry dirt: a muted loam brown (geoform_dry_dirt.png) in place of
-	-- the orange tan, on every node that uses it (dry dirt, the dry grass
-	-- dirt, Minetest Game's dry soil).
-	local function redirt(t)
+	-- Textures replaced on every node that uses them:
+	-- * dry dirt: a muted loam brown in place of the orange tan (dry dirt,
+	--   the dry grass dirt, Minetest Game's dry soil)
+	-- * jungle trees: bark, cut end and leaves
+	local SWAP = {
+		["default_dry_dirt.png"] = "geoform_dry_dirt.png",
+		["default_jungletree.png"] = "geoform_jungletree.png",
+		["default_jungletree_top.png"] = "geoform_jungletree_top.png",
+		["default_jungleleaves.png"] = "geoform_jungleleaves.png",
+		["default_jungleleaves_simple.png"] = "geoform_jungleleaves_simple.png",
+	}
+	local function swap_str(t)
+		return (t:gsub("default_[%w_]+%.png", function(f) return SWAP[f] end))
+	end
+	local function swap(t)
 		if type(t) == "string" then
-			return (t:gsub("default_dry_dirt%.png", "geoform_dry_dirt.png"))
+			return swap_str(t)
 		elseif type(t) == "table" and type(t.name) == "string" then
 			t = table.copy(t)
-			t.name = t.name:gsub("default_dry_dirt%.png", "geoform_dry_dirt.png")
+			t.name = swap_str(t.name)
 		end
 		return t
 	end
 	local function uses(list)
 		for _, t in ipairs(list or {}) do
 			local n = type(t) == "table" and t.name or t
-			if type(n) == "string" and n:find("default_dry_dirt.png", 1, true) then return true end
+			if type(n) == "string" and swap_str(n) ~= n then return true end
 		end
 	end
 	for name, def in pairs(core.registered_nodes) do
-		if uses(def.tiles) or uses(def.overlay_tiles) then
+		if uses(def.tiles) or uses(def.overlay_tiles) or uses(def.special_tiles) then
 			local o = {}
-			for _, k in ipairs({"tiles", "overlay_tiles"}) do
+			for _, k in ipairs({"tiles", "overlay_tiles", "special_tiles"}) do
 				if def[k] then
 					o[k] = {}
-					for i, t in ipairs(def[k]) do o[k][i] = redirt(t) end
+					for i, t in ipairs(def[k]) do o[k][i] = swap(t) end
 				end
 			end
 			core.override_item(name, o)
