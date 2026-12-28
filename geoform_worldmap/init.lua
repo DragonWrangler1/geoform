@@ -1019,29 +1019,36 @@ core.register_lbm({
 	end,
 })
 
--- Inventory image: a little folded map, drawn here so the mod ships no
--- textures.
+-- Inventory image: a map folded in three (the middle panel turned away,
+-- in shade): an island with a river, a trail and a red mark, lit from
+-- the top left. Drawn here so the mod ships no textures.
 local function icon()
 	local P = {
 		"................",
-		"..pppppppppppp..",
-		".pggggbbbbgggggp",
-		".pgggbbbbbbgggp.",
-		".pggggbbbbggggp.",
-		".pgsgggbbgggggp.",
-		".pgsssggbggrggp.",
-		".pggsgggbgrrrgp.",
-		".pgggggbbggrggp.",
-		".pggggbbgggggp..",
-		".pgggbbggggggp..",
-		".pgggbggsssggp..",
-		".pggbbgggssgggp.",
-		".pgbbggggggggp..",
-		"..pppppppppppp..",
+		"aaaaaa....aaaaaa",
+		"abbbbbccccbbbbba",
+		"abdeffggggfeddha",
+		"abefiijjjjkfedha",
+		"abfiikjjmmnknfha",
+		"abfiokmmmjonkfha",
+		"abfkokmmmmnknfha",
+		"abfikkqmqmkkrfha",
+		"abefkkmummkrfeha",
+		"abdefrjummrfedha",
+		"abddefvuuvfeddha",
+		"abhhhhwuuxhhhhha",
+		"aaaaaayyyyaaaaaa",
+		"......cccc......",
 		"................",
 	}
-	local C = {["."] = "\0\0\0\0", p = "\120\90\50\255", g = "\120\170\90\255",
-		b = "\70\130\210\255", s = "\214\190\136\255", r = "\230\60\50\255"}
+	local C = {["."] = "\0\0\0\0",
+		a = "\66\40\28\255", b = "\240\222\172\255", c = "\52\30\22\255",
+		d = "\72\136\206\255", e = "\104\172\226\255", f = "\226\204\132\255",
+		g = "\196\170\118\255", h = "\208\178\122\255", i = "\158\210\104\255",
+		j = "\106\158\76\255", k = "\122\182\82\255", m = "\84\136\64\255",
+		n = "\220\48\44\255", o = "\150\96\60\255", q = "\116\72\46\255",
+		r = "\82\140\66\255", u = "\48\94\164\255", v = "\58\100\54\255",
+		w = "\184\158\96\255", x = "\70\124\186\255", y = "\168\136\90\255"}
 	local px = {}
 	for _, row in ipairs(P) do
 		for c in row:gmatch(".") do px[#px + 1] = C[c] end
