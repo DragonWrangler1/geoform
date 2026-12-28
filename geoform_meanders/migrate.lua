@@ -27,31 +27,40 @@ local function hrand(s, k)
 	return v - floor(v)
 end
 
--- points every ds along the line (x, z and u interpolated); the ends kept
-local function resample(L, ds)
+-- points every ds along the line (x, z and u interpolated); the ends
+-- kept. Written into B (a spare line whose tables are reused), which is
+-- returned; L's tables become the spare.
+local function resample(L, ds, B)
 	local x, z, u = L.x, L.z, L.u
 	local n = #x
-	local nx, nz, nu = {x[1]}, {z[1]}, {u[1]}
+	B = B or {x = {}, z = {}, u = {}}
+	local nx, nz, nu = B.x, B.z, B.u
+	local old = #nx
+	nx[1], nz[1], nu[1] = x[1], z[1], u[1]
+	local m = 1
 	local carry = 0 -- distance from the last point placed
 	for i = 1, n - 1 do
-		local dx, dz = x[i + 1] - x[i], z[i + 1] - z[i]
+		local x0, z0 = x[i], z[i]
+		local dx, dz = x[i + 1] - x0, z[i + 1] - z0
 		local l = sqrt(dx * dx + dz * dz)
 		local t = ds - carry
-		while t < l do
-			local f = t / l
-			nx[#nx + 1], nz[#nz + 1] = x[i] + dx * f, z[i] + dz * f
-			nu[#nu + 1] = u[i] + (u[i + 1] - u[i]) * f
-			t = t + ds
+		if t < l then
+			local u0, du = u[i], u[i + 1] - u[i]
+			while t < l do
+				local f = t / l
+				m = m + 1
+				nx[m], nz[m] = x0 + dx * f, z0 + dz * f
+				nu[m] = u0 + du * f
+				t = t + ds
+			end
 		end
 		carry = l - (t - ds)
 	end
 	-- the last point: replace the previous one if it is too close
-	if carry < 0.4 * ds and #nx > 1 then
-		nx[#nx], nz[#nz], nu[#nu] = x[n], z[n], u[n]
-	else
-		nx[#nx + 1], nz[#nz + 1], nu[#nu + 1] = x[n], z[n], u[n]
-	end
-	return {x = nx, z = nz, u = nu}
+	if not (carry < 0.4 * ds and m > 1) then m = m + 1 end
+	nx[m], nz[m], nu[m] = x[n], z[n], u[n]
+	for k = old, m + 1, -1 do nx[k], nz[k], nu[k] = nil, nil, nil end
+	return B
 end
 
 -- Laplacian smoothing (the grid's corner-to-corner path has right angles)
@@ -78,36 +87,48 @@ end
 
 -- neck cutoffs: two points far apart along the channel but closer than
 -- 'gap' across; the loop between them is removed and returned
-local function cutoffs(L, gap, minsep, oxbows)
+-- (H: work arrays kept between calls: a grid of cells over the line's
+-- extent, each the head of a list of its points)
+local function cutoffs(L, gap, minsep, oxbows, H)
 	local x, z = L.x, L.z
 	local n = #x
 	local cs = gap
-	local hash = {}
-	local function key(cx, cz) return cx * 1000003 + cz end
+	local K, head, nxt = H.k, H.head, H.nxt
+	local x0, z0, x1, z1 = x[1], z[1], x[1], z[1]
+	for i = 2, n do
+		local a, b = x[i], z[i]
+		if a < x0 then x0 = a elseif a > x1 then x1 = a end
+		if b < z0 then z0 = b elseif b > z1 then z1 = b end
+	end
+	-- (a border of one cell, so the neighbours of any cell are inside)
+	local gx0, gz0 = floor(x0 / cs) - 1, floor(z0 / cs) - 1
+	local gw = floor(x1 / cs) - gx0 + 2
 	for i = 1, n do
-		local k = key(floor(x[i] / cs), floor(z[i] / cs))
-		local b = hash[k]
-		if not b then b = {}; hash[k] = b end
-		b[#b + 1] = i
+		local k = (floor(z[i] / cs) - gz0) * gw + floor(x[i] / cs) - gx0
+		K[i] = k
+		nxt[i] = head[k] or 0
+		head[k] = i
 	end
 	local g2 = gap * gap
 	for i = 2, n - 1 do
-		local cx, cz = floor(x[i] / cs), floor(z[i] / cs)
+		local k0 = K[i]
+		local xi, zi = x[i], z[i]
+		local lim = i + minsep
 		local best
-		for ddz = -1, 1 do
+		for ddz = -gw, gw, gw do
 			for ddx = -1, 1 do
-				local b = hash[key(cx + ddx, cz + ddz)]
-				if b then
-					for _, j in ipairs(b) do
-						if j > i + minsep and j < n then
-							local dx, dz = x[j] - x[i], z[j] - z[i]
-							if dx * dx + dz * dz < g2 and (not best or j > best) then best = j end
-						end
+				local j = head[k0 + ddz + ddx] or 0
+				while j ~= 0 do
+					if j > lim and j < n then
+						local dx, dz = x[j] - xi, z[j] - zi
+						if dx * dx + dz * dz < g2 and (not best or j > best) then best = j end
 					end
+					j = nxt[j]
 				end
 			end
 		end
 		if best then
+			for q = 1, n do head[K[q]] = nil end
 			local ox, oz = {}, {}
 			for k = i, best do ox[#ox + 1], oz[#oz + 1] = x[k], z[k] end
 			oxbows[#oxbows + 1] = {x = ox, z = oz, u = L.u[i]}
@@ -118,6 +139,7 @@ local function cutoffs(L, gap, minsep, oxbows)
 			return true
 		end
 	end
+	for q = 1, n do head[K[q]] = nil end
 	return false
 end
 
@@ -182,20 +204,37 @@ return function(line, o)
 	-- 0.35 to 1.65, fixed in place (so a reach is irregular, not a train of
 	-- equal bends)
 	local EL = 6 * W
-	local function lat(ix, iz) return hrand(o.seed + ix * 7.13 + iz * 131.7, 11) end
+	local latc = {}
+	local function lat(ix, iz)
+		local k = ix * 1000003 + iz
+		local v = latc[k]
+		if not v then v = hrand(o.seed + ix * 7.13 + iz * 131.7, 11); latc[k] = v end
+		return v
+	end
+	local cix, ciz, l00, l10, l01, l11 -- (the lattice square used last)
 	local function erod(px, pz)
 		local gx, gz = px / EL, pz / EL
 		local ix, iz = floor(gx), floor(gz)
 		local fx, fz = gx - ix, gz - iz
 		fx, fz = fx * fx * (3 - 2 * fx), fz * fz * (3 - 2 * fz)
-		local a = lat(ix, iz) + (lat(ix + 1, iz) - lat(ix, iz)) * fx
-		local b = lat(ix, iz + 1) + (lat(ix + 1, iz + 1) - lat(ix, iz + 1)) * fx
+		if ix ~= cix or iz ~= ciz then
+			cix, ciz = ix, iz
+			l00, l10, l01, l11 = lat(ix, iz), lat(ix + 1, iz), lat(ix, iz + 1), lat(ix + 1, iz + 1)
+		end
+		local a = l00 + (l10 - l00) * fx
+		local b = l01 + (l11 - l01) * fx
 		return 0.35 + 1.3 * (a + (b - a) * fz)
 	end
 	local oxbows = {}
 	local decay = exp(-ds / (o.decay or 2.5) / W) -- upstream influence over ~2.5 widths
 	local step = o.rate or 0.035 -- largest move per step, in widths
+	-- (the step counts below are for a rate of 0.035)
+	local per = 0.035 / step
+	local DIST = max(1, floor(25 * per + 0.5))
+	local STALL, STALL0 = max(4, floor(75 * per + 0.5)) * 4, floor(1200 * per + 0.5)
 	local C, A, MX, MZ = {}, {}, {}, {}
+	local spare -- (resample's spare line)
+	local CH = {k = {}, head = {}, nxt = {}} -- (the cutoff grid)
 	local L0 = length(L)
 	local target = o.sinuosity or 1.8
 	local lastlen
@@ -235,7 +274,7 @@ return function(line, o)
 		end
 		-- small disturbances (bank slumps, fallen trees) keep starting new
 		-- bends, upstream as well
-		if it % 25 == 0 then
+		if it % DIST == 0 then
 			for i = 2, n - 1 do
 				local q = (hrand(o.seed + it * 0.618, i * 1.7) - 0.5) * 0.04 * W
 				local tx, tz = x[i + 1] - x[i - 1], z[i + 1] - z[i - 1]
@@ -246,17 +285,20 @@ return function(line, o)
 		for i = 2, n - 1 do
 			if not free or free(MX[i], MZ[i], L.u[i]) then x[i], z[i] = MX[i], MZ[i] end
 		end
-		L = resample(L, ds)
+		L, spare = resample(L, ds, spare), L
 		if it % 4 == 0 then
 			-- (the channel is W wide: the necks close when the centre lines
 			-- come within about a width and a half)
-			while cutoffs(L, 1.5 * W, math.ceil(4 * W / ds), oxbows) do end
-			L = resample(L, ds)
+			local cut = false
+			while cutoffs(L, 1.5 * W, math.ceil(4 * W / ds), oxbows, CH) do cut = true end
+			-- (a cut replaces L's tables: the old ones are no longer spare)
+			if cut then spare = nil end
+			L, spare = resample(L, ds, spare), L
 			local len = length(L)
 			if len >= target * L0 then break end
 			-- (the valley or other rivers hold it: no longer growing)
 			-- (the bends start slowly: only checked from step 1200)
-			if it % 300 == 0 and it >= 1200 then
+			if it % STALL == 0 and it >= STALL0 then
 				if lastlen and len < lastlen * 1.003 then break end
 				lastlen = len
 			end

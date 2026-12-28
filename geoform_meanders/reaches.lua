@@ -27,6 +27,7 @@ local SLOPE = 0.004   -- steepest fall that meanders (nodes per node)
 -- highest ground the channel moves into, above the river: a cut bank
 -- about as high as the channel is deep, at least BANK
 local BANK = 3
+local RATE = 0.07       -- largest sideways move per migration step, in widths
 local CREEK = 2.5     -- half-width of the smallest river the meanders avoid
 
 return function(ctx)
@@ -213,16 +214,24 @@ return function(ctx)
 			vu[k] = total
 		end
 		for k = 1, nv do vu[k] = vu[k] / total end
+		-- (the segment of the old course at u: searched from the last one,
+		-- as the calls go along the channel)
+		local cur = 1
+		local function seg(u)
+			local lo = cur
+			if vu[lo] > u then
+				repeat lo = lo - 1 until vu[lo] <= u
+			else
+				while vu[lo + 1] <= u do lo = lo + 1 end
+			end
+			cur = lo
+			return lo, (u - vu[lo]) / (vu[lo + 1] - vu[lo] + 1e-12)
+		end
 		local function at(u, arr)
 			if u <= 0 then return arr[1] end
 			if u >= 1 then return arr[nv] end
-			local lo, hi = 1, nv
-			while hi - lo > 1 do
-				local m = floor((lo + hi) / 2)
-				if vu[m] <= u then lo = m else hi = m end
-			end
-			local f = (u - vu[lo]) / (vu[hi] - vu[lo] + 1e-12)
-			return arr[lo] + (arr[hi] - arr[lo]) * f
+			local lo, f = seg(u)
+			return arr[lo] + (arr[lo + 1] - arr[lo]) * f
 		end
 		local hwm = 0
 		for k = 1, nv do hwm = hwm + vw[k] end
@@ -231,18 +240,53 @@ return function(ctx)
 		-- free: on the valley floor, not in a lake or the sea, and away
 		-- from other channels (tributaries joining this reach excepted)
 		local cutb = max(bank, bank + 1.5 * 3 * S.riverbed_slope * hwm ^ 0.65 * VS)
+		local hwmax = 0
+		for k = 1, nv do hwmax = max(hwmax, vw[k]) end
+		-- the other channels near each FC-node square (made when first
+		-- needed): those of its obstacle cell that can come within reach
+		-- of a point in it, tributaries of this reach left out
+		local FC = 16
+		local near = {}
+		local function nearby(fx, fz)
+			local k = fx * 1000003 + fz
+			local l = near[k]
+			if l then return l end
+			l = {}
+			local b = obst[okey(floor(fx * FC / HC), floor(fz * FC / HC))]
+			if b then
+				local cx, cz = (fx + 0.5) * FC, (fz + 0.5) * FC
+				local r0 = FC * 0.7072 + hwmax + 4
+				for q = 1, #b do
+					local s = b[q]
+					if not inner[s[6]] and seg_dist(s, cx, cz) < s[5] + r0 then l[#l + 1] = s end
+				end
+			end
+			near[k] = l
+			return l
+		end
 		local function free(x, z, u)
 			local h, lake = terrain(x, z)
-			if lake or h > at(u, vl) + cutb or h < sea then return false end
-			local b = obst[okey(floor(x / HC), floor(z / HC))]
-			if b then
-				local hw = at(u, vw)
-				for _, s in ipairs(b) do
-					if not inner[s[6]] then
-						local d = seg_dist(s, x, z)
-						if d < s[5] + hw + 4 then return false end
-					end
-				end
+			if lake or h < sea then return false end
+			local level, hw
+			if u <= 0 then level, hw = vl[1], vw[1]
+			elseif u >= 1 then level, hw = vl[nv], vw[nv]
+			else
+				local lo, f = seg(u)
+				level = vl[lo] + (vl[lo + 1] - vl[lo]) * f
+				hw = vw[lo] + (vw[lo + 1] - vw[lo]) * f
+			end
+			if h > level + cutb then return false end
+			local b = nearby(floor(x / FC), floor(z / FC))
+			for q = 1, #b do
+				local s = b[q]
+				-- (distance to the segment)
+				local x1, z1 = s[1], s[2]
+				local dx, dz = s[3] - x1, s[4] - z1
+				local l2 = dx * dx + dz * dz
+				local t = l2 > 0 and ((x - x1) * dx + (z - z1) * dz) / l2 or 0
+				if t < 0 then t = 0 elseif t > 1 then t = 1 end
+				local ex, ez = x1 + dx * t - x, z1 + dz * t - z
+				if sqrt(ex * ex + ez * ez) < s[5] + hw + 4 then return false end
 			end
 			return true
 		end
@@ -250,7 +294,8 @@ return function(ctx)
 		-- gentler reaches wind more
 		local fall = (vl[1] - vl[nv]) / total
 		local target = 1.35 + 0.9 * (1 - min(fall / SLOPE, 1)) + 0.25 * (math.sin(seed * 91.7) * 0.5 + 0.5)
-		local L, ox, sn = migrate({x = vx, z = vz, u = vu}, {W = W, steps = 3000, seed = seed,
+		local L, ox, sn = migrate({x = vx, z = vz, u = vu}, {W = W,
+			steps = floor(3000 * 0.035 / RATE), rate = RATE, seed = seed,
 			free = free, sinuosity = target})
 		sinsum = sinsum + sn
 		local pl, pw = {}, {}
