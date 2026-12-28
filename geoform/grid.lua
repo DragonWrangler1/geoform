@@ -1678,53 +1678,119 @@ end
 local CAPL = {}
 local function contain_water(nx, nz, H, WS, sea, RD)
 	local n = nx * nz
+	-- the lowest dry neighbour of a wet column (the sea covers ground
+	-- below sea level), or 1e9
+	local function bank(j)
+		local m = 1e9
+		local k = j - 1
+		if not WET[k] then local h = INL[k] and H[k] or max(H[k], sea); if h < m then m = h end end
+		k = j + 1
+		if not WET[k] then local h = INL[k] and H[k] or max(H[k], sea); if h < m then m = h end end
+		k = j - nx
+		if not WET[k] then local h = INL[k] and H[k] or max(H[k], sea); if h < m then m = h end end
+		k = j + nx
+		if not WET[k] then local h = INL[k] and H[k] or max(H[k], sea); if h < m then m = h end end
+		return m
+	end
+	local function apply()
+		for j = 1, n do
+			local m = CAPL[j]
+			if m then
+				WS[j] = m
+				if H[j] > m - 1 then H[j] = m - 1 end
+			end
+		end
+	end
+	-- 1. no water above its banks
 	for j = 1, n do WET[j] = floor(WS[j]) > H[j]; CAPL[j] = false end
 	for z = 1, nz - 2 do
 		local r = z * nx
 		for x = 1, nx - 2 do
 			local j = r + x + 1
 			if WET[j] then
-				local l = floor(WS[j])
-				local m = 1e9
-				-- (the sea covers ground below sea level)
-				local k = j - 1
-				if not WET[k] then local h = INL[k] and H[k] or max(H[k], sea); if h < m then m = h end end
-				k = j + 1
-				if not WET[k] then local h = INL[k] and H[k] or max(H[k], sea); if h < m then m = h end end
-				k = j - nx
-				if not WET[k] then local h = INL[k] and H[k] or max(H[k], sea); if h < m then m = h end end
-				k = j + nx
-				if not WET[k] then local h = INL[k] and H[k] or max(H[k], sea); if h < m then m = h end end
-				-- Streams: one node of freeboard where the stream steps
-				-- (a wet neighbour at another level): flowing water spreads
-				-- one node above the water at the top of a step and where
-				-- it lands, and the banks must hold that too. Level water
-				-- may stand flush with its banks (lowering it there would
-				-- leave a one-node step at the edge, with water flowing
-				-- over it).
-				-- (only where a bank is near: not out in a lake)
-				if RD[j] < 2 and m < 1e9 and m <= l then
-					local step = false
-					k = j - 1
-					if WET[k] and floor(WS[k]) ~= l then step = true end
-					k = j + 1
-					if WET[k] and floor(WS[k]) ~= l then step = true end
-					k = j - nx
-					if WET[k] and floor(WS[k]) ~= l then step = true end
-					k = j + nx
-					if WET[k] and floor(WS[k]) ~= l then step = true end
-					if step then m = m - 1 end
-				end
-				if m < l then CAPL[j] = m end
+				local m = bank(j)
+				if m < floor(WS[j]) then CAPL[j] = m end
 			end
 		end
 	end
-	for j = 1, n do
-		local m = CAPL[j]
-		if m then
-			WS[j] = m
-			if H[j] > m - 1 then H[j] = m - 1 end
+	apply()
+	-- ... nor above all the water around it (a stream column standing in
+	-- a lower river where it joins it at an angle: no bank holds it, and
+	-- the step around it would be cut into the river)
+	for _ = 1, 2 do
+		for j = 1, n do CAPL[j] = false end
+		for z = 1, nz - 2 do
+			local r = z * nx
+			for x = 1, nx - 2 do
+				local j = r + x + 1
+				if WET[j] and RD[j] < 2 then
+					local l, hmax, all = floor(WS[j]), -1e9, true
+					for d = 1, 4 do
+						local k = d == 1 and j - 1 or d == 2 and j + 1 or d == 3 and j - nx or j + nx
+						if WET[k] then
+							local lk = floor(WS[k])
+							if lk > hmax then hmax = lk end
+						else
+							all = false
+						end
+					end
+					if all and hmax < l then CAPL[j] = hmax end
+				end
+			end
 		end
+		apply()
+	end
+	-- 2. Streams: one node of freeboard where the stream steps (a wet
+	-- neighbour at another level, once the banks hold the water): flowing
+	-- water spreads one node above the water at the top of a step and
+	-- where it lands, and the banks must hold that too. At the top of a
+	-- step it never goes below the water it pours into (a creek mouth
+	-- below the river would lower the river around it). Level water, and
+	-- any column with a neighbour at its own level, may stand flush with
+	-- its banks (lowering one column of a level pool or river would leave
+	-- a one-node step in it, with water flowing over it, and the stream
+	-- relaxation would widen that into a lowered patch).
+	-- (only where a bank is near: not out in a lake)
+	-- The tops of steps first, then (with their new levels: a top may have
+	-- come down to the water below it, and the step be gone) the feet.
+	for pass = 1, 2 do
+		for j = 1, n do WET[j] = floor(WS[j]) > H[j]; CAPL[j] = false end
+		for z = 1, nz - 2 do
+			local r = z * nx
+			for x = 1, nx - 2 do
+				local j = r + x + 1
+				if WET[j] and RD[j] < 2 then
+					local l = floor(WS[j])
+					local m = bank(j)
+					if m < 1e9 and m <= l then
+						local hi, lo, level = false, false, false
+						for d = 1, 4 do
+							local k = d == 1 and j - 1 or d == 2 and j + 1 or d == 3 and j - nx or j + nx
+							if WET[k] then
+								local lk = floor(WS[k])
+								if lk > l then hi = true
+								elseif lk < l then
+									if not lo or lk > lo then lo = lk end
+								else
+									level = true
+								end
+							end
+						end
+						if level then
+							-- part of a level pool or river: lowering this
+							-- column alone would cut a hole into it
+							m = 1e9
+						elseif pass == 1 then
+							m = lo and not hi and max(m - 1, lo) or 1e9
+						else
+							m = hi and m - 1 or 1e9
+						end
+						if m < l then CAPL[j] = m end
+					end
+				end
+			end
+		end
+		apply()
 	end
 end
 
