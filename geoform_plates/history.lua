@@ -86,12 +86,16 @@ function H.run(p, env)
 	end
 	-- the warp noises, turned a different way for every epoch, so each
 	-- rift and each reshaping of the coasts follows new lines
-	local function eidx(x, y, e)
-		if e == 0 then return cidx(x, y) end
+	-- (eidx_for(e) returns eidx with e fixed, the rotation worked out once)
+	local function eidx_for(e)
+		if e == 0 then return cidx end
 		local a = e * 2.39996
 		local c, s = cos(a), sin(a)
-		local dx, dy = x - X / 2, y - Y / 2
-		return cidx(X / 2 + dx * c - dy * s, Y / 2 + dx * s + dy * c)
+		local hx, hy = X / 2, Y / 2
+		return function(x, y)
+			local dx, dy = x - hx, y - hy
+			return cidx(hx + dx * c - dy * s, hy + dx * s + dy * c)
+		end
 	end
 
 	local r0 = PcgRandom(seed + 9191)
@@ -108,6 +112,18 @@ function H.run(p, env)
 	---------------------------------------------------------------------
 	-- Pieces and groups
 	---------------------------------------------------------------------
+	-- Work arrays reused from epoch to epoch (filling a fresh table of N
+	-- entries costs more than most of the work done with it). 'spare' holds
+	-- the maps of the epoch before the current one, free for the next.
+	local BUF = {bisect = {}, isl = {}, dist = {}, near = {}, open_sea = {}, q = {},
+		fill = {}, GR = {}}
+	local spare = nil
+	local function spare_map(name)
+		local m = spare and spare[name]
+		if m then spare[name] = nil; return m end
+		return {}
+	end
+
 	local pieces = {}  -- see new_piece
 	local B            -- base map of the current epoch
 	local epoch = win * 100
@@ -188,7 +204,7 @@ function H.run(p, env)
 		local SCo, PKo, BOo = out.SC, out.PK, out.BO
 		local O0o, SUo, STo, REo, FPo = out.O0, out.SUs, out.SUt, out.RE, out.FIP
 		local BAo, BTo = out.BA, out.BT
-		local OV = out.OV
+		local OV, OT = out.OV, out.OT
 		local age = t - B.Te
 		local open = smoothstep(0.015, 0.06, age)
 		local wr = B.e0 and 1 or smoothstep(0, REWORK, age)
@@ -227,11 +243,11 @@ function H.run(p, env)
 							if v > SCo[i] then
 								if v > 0 and SCo[i] > 0 then
 									-- two pieces overlap: the newer weld wins the time
-									OV[-i] = max(OV[-i] or -1e9, CY > 0 and (pc.fw or pc.tw) or pc.tw)
+									OT[i] = max(OT[i] or -1e9, CY > 0 and (pc.fw or pc.tw) or pc.tw)
 								end
 								SCo[i], PKo[i], BOo[i] = v, k, bo
 							elseif v > 0 and SCo[i] > 0 then
-								OV[-i] = max(OV[-i] or -1e9, CY > 0 and (pc.fw or pc.tw) or pc.tw)
+								OT[i] = max(OT[i] or -1e9, CY > 0 and (pc.fw or pc.tw) or pc.tw)
 							end
 						end
 					end
@@ -241,13 +257,17 @@ function H.run(p, env)
 		-- inherited fields, and the sutures: old ones from the base map,
 		-- new ones where pieces press into each other now
 		local act = out.tmp1
+		local O0b, OPb, SUsb, SUtb, BAb, BTb, Te = B.O0, B.OP, B.SUs, B.SUt, B.BA, B.BT, B.Te
+		local newcut = {} -- per piece: rifted in this epoch
+		for _, pc in ipairs(list) do newcut[pc.label] = pc.rifted and pc.born == Te or false end
 		for i = 1, N do
 			local bo = BOo[i]
-			if PKo[i] > 0 then
-				O0o[i], FPo[i] = B.O0[bo], B.OP[bo]
-				SUo[i], STo[i] = B.SUs[bo], B.SUt[bo]
-				BAo[i], BTo[i] = B.BA[bo], B.BT[bo]
-				REo[i] = (pieces[PKo[i]].rifted and pieces[PKo[i]].born == B.Te) and REb[bo] or 1e9
+			local k = PKo[i]
+			if k > 0 then
+				O0o[i], FPo[i] = O0b[bo], OPb[bo]
+				SUo[i], STo[i] = SUsb[bo], SUtb[bo]
+				BAo[i], BTo[i] = BAb[bo], BTb[bo]
+				REo[i] = newcut[k] and REb[bo] or 1e9
 			else
 				O0o[i], FPo[i], SUo[i], STo[i], REo[i] = i, i, 0, -1e9, 1e9
 				BAo[i], BTo[i] = 0, -1e9
@@ -259,17 +279,17 @@ function H.run(p, env)
 			local a = min(act[i] * 2.5, 1)
 			if a > 0.02 and a >= SUo[i] then
 				-- (time of the collision: the latest weld nearby)
-				local tw = OV[-i]
+				local tw = OT[i]
 				SUo[i], STo[i] = a, tw or t
 			end
 		end
-		for i = 1, N do if OV[-i] then OV[-i] = nil end end
+		for i in pairs(OT) do OT[i] = nil end
 		return open
 	end
 
 	local function new_out()
 		return {SC = {}, PK = {}, BO = {}, O0 = {}, SUs = {}, SUt = {}, RE = {}, BA = {}, BT = {},
-			FIP = {}, OV = {}, tmp1 = {}, tmp2 = {}}
+			FIP = {}, OV = {}, OT = {}, tmp1 = {}, tmp2 = {}}
 	end
 
 	---------------------------------------------------------------------
@@ -283,9 +303,9 @@ function H.run(p, env)
 		local e = epoch - win * 100
 		local rr = PcgRandom(seed + 9191 + 7919 * e)
 		local function rnd() return rr:next(0, 1000000) / 1000000 end
-		local isl = {}
+		local isl = BUF.isl
 		for i = 1, N do isl[i] = SCn[i] > 0 end
-		local dist, near = distance_transform(X, Y, isl)
+		local dist, near = distance_transform(X, Y, isl, BUF.dist, BUF.near)
 		-- the rifting continent: its centre and size
 		local gx, gy, gn = 0, 0, 0
 		for y = 0, Y - 1, 2 do
@@ -323,7 +343,7 @@ function H.run(p, env)
 		end
 		-- labels: continents other than the rifting one keep together
 		local old_groups = {}
-		local FRn, REn = {}, {}
+		local FRn, REn = spare_map("FR"), spare_map("RE")
 		local nextl = 0
 		local labels_of = {}
 		local function label_for_group(g)
@@ -338,6 +358,7 @@ function H.run(p, env)
 		end
 		local riftl = {}
 		for k = 1, nc do nextl = nextl + 1; riftl[k] = nextl end
+		local eidx_e, eidx_p = eidx_for(e), eidx_for(e + 37)
 		for y = 0, Y - 1 do
 			for x = 0, X - 1 do
 				local i = y * X + x + 1
@@ -345,7 +366,7 @@ function H.run(p, env)
 				if src ~= 0 and dist[i] <= 40 then
 					local g = GRn[src]
 					if g == rg then
-						local ci = eidx(x, y, e)
+						local ci = eidx_e(x, y)
 						local wx = x + wsx[ci] * WR + rwx[ci] * WR2
 						local wy = y + wsy[ci] * WR + rwy[ci] * WR2
 						local d1, d2, l1 = 1e30, 1e30, 1
@@ -365,34 +386,55 @@ function H.run(p, env)
 			end
 		end
 		-- coasts to come: a new pattern of shelves flooded and exposed
-		local Pn = {}
+		local Pn = spare_map("P")
 		for y = 0, Y - 1 do
 			for x = 0, X - 1 do
 				local i = y * X + x + 1
-				local ci = eidx(x, y, e + 37)
+				local ci = eidx_p(x, y)
 				Pn[i] = 0.16 * lob[ci] + 0.08 * rwx[ci]
 			end
 		end
 		-- keep the area of continent: the shift that, with the new coasts
 		-- in full, leaves A0 cells of land
+		-- (a bisection on the shift; after each step, cells that count at
+		-- every shift still possible, or at none, are set aside, so each
+		-- step only looks at the cells still in doubt)
 		local delta = 0
 		if A0 then
+			local V, nv = BUF.bisect, 0
+			for i = 1, N do
+				if FRn[i] > 0 then
+					local v = SCn[i]
+					if v > -0.45 and v < 0.45 then v = v + Pn[i] end
+					nv = nv + 1
+					V[nv] = v
+				end
+			end
 			local lo, hi = -0.4, 0.4
+			local always = 0 -- cells that count at any shift in [lo, hi]
 			for _ = 1, 22 do
 				local mid = (lo + hi) / 2
-				local cnt = 0
-				for i = 1, N do
-					if FRn[i] > 0 then
-						local v = SCn[i]
-						if v > -0.45 and v < 0.45 then v = v + Pn[i] end
-						if v + mid > 0 then cnt = cnt + 1 end
-					end
+				local cnt = always
+				for k = 1, nv do
+					if V[k] + mid > 0 then cnt = cnt + 1 end
 				end
 				if cnt < A0 then lo = mid else hi = mid end
+				local m = 0
+				for k = 1, nv do
+					local v = V[k]
+					if v + lo > 0 then
+						always = always + 1
+					elseif v + hi > 0 then
+						m = m + 1
+						V[m] = v
+					end
+				end
+				nv = m
 			end
 			delta = (lo + hi) / 2
 		end
 		local oldB = B
+		spare = oldB
 		B = {SC = SCn, FR = FRn, RE = REn, P = Pn, O0 = O0n, OP = OPn, SUs = SUn, SUt = STn,
 			BA = BAn, BT = BTn,
 			Te = t, e0 = first, delta = delta, e = e}
@@ -727,7 +769,7 @@ function H.run(p, env)
 	-- which holds a lake or dries out depending on the climate.
 	---------------------------------------------------------------------
 	local function close_pockets(SCn, GRn, BAn, BTn, t)
-		local open_sea, q, qh = {}, {}, 0
+		local open_sea, q, qh = BUF.open_sea, BUF.q, 0
 		for i = 1, N do open_sea[i] = false end
 		local function push(i)
 			if not open_sea[i] and SCn[i] <= 0 then open_sea[i] = true; qh = qh + 1; q[qh] = i end
@@ -743,6 +785,8 @@ function H.run(p, env)
 			if i > X then push(i - X) end
 			if i <= N - X then push(i + X) end
 		end
+		-- (fill: the cells marked -1, in order)
+		local fill, nf = BUF.fill, 0
 		for i = 1, N do
 			if SCn[i] <= 0 and not open_sea[i] then
 				-- (a trapped sea: its floor stays low, a basin)
@@ -750,23 +794,25 @@ function H.run(p, env)
 				SCn[i] = 0.12
 				if GRn and GRn[i] == 0 then GRn[i] = -1 end
 			end
+			if GRn and GRn[i] == -1 then nf = nf + 1; fill[nf] = i end
 		end
-		-- (filled cells take the group of a land neighbour)
+		-- (filled cells take the group of a land neighbour; a pass goes
+		-- through the cells in order, each seeing the ones before it filled)
 		for _ = 1, GRn and 40 or 0 do
-			local left = false
-			for i = 1, N do
-				if GRn[i] == -1 then
-					local x = (i - 1) % X
-					local g = (x > 0 and GRn[i - 1] > 0 and GRn[i - 1])
-						or (x < X - 1 and GRn[i + 1] > 0 and GRn[i + 1])
-						or (i > X and GRn[i - X] > 0 and GRn[i - X])
-						or (i <= N - X and GRn[i + X] > 0 and GRn[i + X])
-					if g then GRn[i] = g else left = true end
-				end
+			local m = 0
+			for k = 1, nf do
+				local i = fill[k]
+				local x = (i - 1) % X
+				local g = (x > 0 and GRn[i - 1] > 0 and GRn[i - 1])
+					or (x < X - 1 and GRn[i + 1] > 0 and GRn[i + 1])
+					or (i > X and GRn[i - X] > 0 and GRn[i - X])
+					or (i <= N - X and GRn[i + X] > 0 and GRn[i + X])
+				if g then GRn[i] = g else m = m + 1; fill[m] = i end
 			end
-			if not left then break end
+			nf = m
+			if nf == 0 then break end
 		end
-		for i = 1, GRn and N or 0 do if GRn[i] == -1 then GRn[i] = 0; SCn[i] = -0.01 end end
+		for k = 1, nf do local i = fill[k]; GRn[i] = 0; SCn[i] = -0.01 end
 	end
 
 	---------------------------------------------------------------------
@@ -858,7 +904,8 @@ function H.run(p, env)
 		end
 		if rg then
 			render(t, out)
-			local SCn, GRn, O0n, OPn, SUn, STn, BAn, BTn = {}, {}, {}, {}, {}, {}, {}, {}
+			local SCn, GRn, O0n, OPn = spare_map("SC"), BUF.GR, spare_map("O0"), spare_map("OP")
+			local SUn, STn, BAn, BTn = spare_map("SUs"), spare_map("SUt"), spare_map("BA"), spare_map("BT")
 			for i = 1, N do
 				SCn[i] = out.SC[i]
 				local k = out.PK[i]
@@ -873,7 +920,6 @@ function H.run(p, env)
 			nc = nc or nc0
 			cut_epoch(t, SCn, GRn, O0n, OPn, SUn, STn, BAn, BTn, rg, nc, false)
 			nrift = nrift + 1
-			collectgarbage()
 		end
 	end
 	-- the rest of the way to T

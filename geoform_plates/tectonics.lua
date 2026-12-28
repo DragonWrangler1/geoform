@@ -56,6 +56,7 @@ local function gauss(x, w)
 end
 
 -- Running-mean blur (edges clamped), separable, in place via tmp.
+local BLUR_SUMS = {}
 local function box_blur(a, tmp, X, Y, r)
 	local inv = 1 / (2 * r + 1)
 	for y = 0, Y - 1 do
@@ -67,12 +68,20 @@ local function box_blur(a, tmp, X, Y, r)
 			s = s + a[row + min(x + r + 1, X - 1) + 1] - a[row + max(x - r, 0) + 1]
 		end
 	end
+	-- (the vertical pass for all columns at once, walking rows in memory
+	-- order: the same operations in the same order for each column)
+	local S = BLUR_SUMS
 	for x = 0, X - 1 do
 		local s = 0
 		for k = -r, r do s = s + tmp[min(max(k, 0), Y - 1) * X + x + 1] end
-		for y = 0, Y - 1 do
-			a[y * X + x + 1] = s * inv
-			s = s + tmp[min(y + r + 1, Y - 1) * X + x + 1] - tmp[max(y - r, 0) * X + x + 1]
+		S[x + 1] = s
+	end
+	for y = 0, Y - 1 do
+		local row, add, sub = y * X, min(y + r + 1, Y - 1) * X, max(y - r, 0) * X
+		for x = 1, X do
+			local s = S[x]
+			a[row + x] = s * inv
+			S[x] = s + tmp[add + x] - tmp[sub + x]
 		end
 	end
 end
@@ -90,12 +99,14 @@ end
 -- Exact-ish Euclidean distance transform by vector propagation (two
 -- chamfer passes). 'seed_of[i]' is true for source cells. Returns
 -- dist[] and nearest[] (index of the nearest source cell).
-local function distance_transform(X, Y, is_source)
+-- (the visiting order and comparisons of the plain two-pass version, with
+-- the neighbour test written out; dist and near may be tables to reuse,
+-- the nearest-source coordinates are kept in scratch tables)
+local NSX, NSY = {}, {}
+local function distance_transform(X, Y, is_source, dist, near)
 	local N = X * Y
-	local near, dist = {}, {}
-	-- (the nearest source's coordinates are carried along, not worked
-	-- out from its index every time)
-	local nsx, nsy = {}, {}
+	near, dist = near or {}, dist or {}
+	local nsx, nsy = NSX, NSY
 	local INF = 1e18
 	for i = 1, N do
 		if is_source[i] then
@@ -107,46 +118,102 @@ local function distance_transform(X, Y, is_source)
 			nsx[i], nsy[i] = 0, 0
 		end
 	end
-	local function try(i, x, y, j)
-		local s = near[j]
-		if s ~= 0 then
-			local dx, dy = x - nsx[j], y - nsy[j]
-			local d = dx * dx + dy * dy
-			if d < dist[i] then dist[i], near[i], nsx[i], nsy[i] = d, s, nsx[j], nsy[j] end
-		end
-	end
-	-- forward
 	for y = 0, Y - 1 do
 		local row = y * X
 		for x = 0, X - 1 do
 			local i = row + x + 1
+			local di = dist[i]
 			if y > 0 then
-				try(i, x, y, i - X)
-				if x > 0 then try(i, x, y, i - X - 1) end
-				if x < X - 1 then try(i, x, y, i - X + 1) end
+				local j = i - X
+				local s = near[j]
+				if s ~= 0 then
+					local dx, dy = x - nsx[j], y - nsy[j]
+					local d = dx * dx + dy * dy
+					if d < di then di = d; dist[i], near[i], nsx[i], nsy[i] = d, s, nsx[j], nsy[j] end
+				end
+				if x > 0 then
+					j = i - X - 1; s = near[j]
+					if s ~= 0 then
+						local dx, dy = x - nsx[j], y - nsy[j]
+						local d = dx * dx + dy * dy
+						if d < di then di = d; dist[i], near[i], nsx[i], nsy[i] = d, s, nsx[j], nsy[j] end
+					end
+				end
+				if x < X - 1 then
+					j = i - X + 1; s = near[j]
+					if s ~= 0 then
+						local dx, dy = x - nsx[j], y - nsy[j]
+						local d = dx * dx + dy * dy
+						if d < di then di = d; dist[i], near[i], nsx[i], nsy[i] = d, s, nsx[j], nsy[j] end
+					end
+				end
 			end
-			if x > 0 then try(i, x, y, i - 1) end
+			if x > 0 then
+				local j = i - 1; local s = near[j]
+				if s ~= 0 then
+					local dx, dy = x - nsx[j], y - nsy[j]
+					local d = dx * dx + dy * dy
+					if d < di then dist[i], near[i], nsx[i], nsy[i] = d, s, nsx[j], nsy[j] end
+				end
+			end
 		end
-		for x = X - 1, 0, -1 do
+		for x = X - 2, 0, -1 do
 			local i = row + x + 1
-			if x < X - 1 then try(i, x, y, i + 1) end
+			local j = i + 1; local s = near[j]
+			if s ~= 0 then
+				local dx, dy = x - nsx[j], y - nsy[j]
+				local d = dx * dx + dy * dy
+				if d < dist[i] then dist[i], near[i], nsx[i], nsy[i] = d, s, nsx[j], nsy[j] end
+			end
 		end
 	end
-	-- backward
 	for y = Y - 1, 0, -1 do
 		local row = y * X
 		for x = X - 1, 0, -1 do
 			local i = row + x + 1
+			local di = dist[i]
 			if y < Y - 1 then
-				try(i, x, y, i + X)
-				if x > 0 then try(i, x, y, i + X - 1) end
-				if x < X - 1 then try(i, x, y, i + X + 1) end
+				local j = i + X
+				local s = near[j]
+				if s ~= 0 then
+					local dx, dy = x - nsx[j], y - nsy[j]
+					local d = dx * dx + dy * dy
+					if d < di then di = d; dist[i], near[i], nsx[i], nsy[i] = d, s, nsx[j], nsy[j] end
+				end
+				if x > 0 then
+					j = i + X - 1; s = near[j]
+					if s ~= 0 then
+						local dx, dy = x - nsx[j], y - nsy[j]
+						local d = dx * dx + dy * dy
+						if d < di then di = d; dist[i], near[i], nsx[i], nsy[i] = d, s, nsx[j], nsy[j] end
+					end
+				end
+				if x < X - 1 then
+					j = i + X + 1; s = near[j]
+					if s ~= 0 then
+						local dx, dy = x - nsx[j], y - nsy[j]
+						local d = dx * dx + dy * dy
+						if d < di then di = d; dist[i], near[i], nsx[i], nsy[i] = d, s, nsx[j], nsy[j] end
+					end
+				end
 			end
-			if x < X - 1 then try(i, x, y, i + 1) end
+			if x < X - 1 then
+				local j = i + 1; local s = near[j]
+				if s ~= 0 then
+					local dx, dy = x - nsx[j], y - nsy[j]
+					local d = dx * dx + dy * dy
+					if d < di then dist[i], near[i], nsx[i], nsy[i] = d, s, nsx[j], nsy[j] end
+				end
+			end
 		end
-		for x = 0, X - 1 do
+		for x = 1, X - 1 do
 			local i = row + x + 1
-			if x > 0 then try(i, x, y, i - 1) end
+			local j = i - 1; local s = near[j]
+			if s ~= 0 then
+				local dx, dy = x - nsx[j], y - nsy[j]
+				local d = dx * dx + dy * dy
+				if d < dist[i] then dist[i], near[i], nsx[i], nsy[i] = d, s, nsx[j], nsy[j] end
+			end
 		end
 	end
 	for i = 1, N do

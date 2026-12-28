@@ -256,7 +256,7 @@ local function flow_routing(dem, dirs, lakes, method, sea) -- 'dirs' and 'lakes'
 		basin_id[i] = 0
 	end
 
-	local queue = {}
+	local queue = buffer("bqueue")
 	if ocean then
 		-- the open ocean and all the land draining straight into it
 		-- belong to the outside (-1)
@@ -514,7 +514,8 @@ local function accumulate(dirs, waterq, weights)
 	local X, Y = dirs.X, dirs.Y
 
 	local ndonors = buffer("ndonors")
-	local waterq = {X=X, Y=Y}
+	-- (the table passed in is reused: nothing keeps the previous flow)
+	waterq.X, waterq.Y = X, Y
 	-- geoform: optional per-node water input (rainfall), default 1
 	for i=1, X*Y do
 		ndonors[i] = 0

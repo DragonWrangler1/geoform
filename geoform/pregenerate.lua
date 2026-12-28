@@ -24,6 +24,13 @@ local function log(msg)
 	core.log("action", "[geoform] " .. msg)
 end
 
+-- A full garbage collection between phases: each phase leaves behind
+-- large work tables, and collecting them here keeps the memory peak low
+-- (the automatic collector, left alone, can let them pile up by gigabytes).
+local function collect()
+	collectgarbage()
+end
+
 -- one-character strings for every byte value (packing without string.char
 -- calls per cell)
 local BYTE = {}
@@ -98,6 +105,7 @@ local function pregenerate()
 	local base, static, active, old = tec.base, tec.static, tec.active, tec.old
 	local intra, relict, plain, relict_m = tec.intra, tec.relict, tec.plain, tec.relict_m
 	log(("%s done in %.1f s"):format(source.name, (core.get_us_time() - t0) / 1e6))
+	collect()
 
 	-- Small-scale roughness that the rivers organise into drainage networks.
 	local function rough_map(sd)
@@ -254,6 +262,7 @@ local function pregenerate()
 		end
 		log(("evolution step %d/%d (%.1f s)"):format(it, niter, (core.get_us_time() - t1) / 1e6))
 	end
+	collect()
 	-- Young volcanoes sit on top of the eroded landscape; rivers are
 	-- routed around them by the final flow pass.
 	local young = tec.young
@@ -431,6 +440,7 @@ local function pregenerate()
 	-- geoform_wetlands (deltas). The rivers are then re-routed only where
 	-- the ground changed (model:reflow), drawing no random numbers.
 	local features = {}
+	collect()
 	geoform.run_pregen_steps("landscape", {model = model, geo = tec.geo, heat = heat0,
 		settings = S, chill = chill, conf = CONF, log = log, seed = seed32, X = X, Y = Y,
 		estuaries = estuary_cells}, features)
@@ -458,6 +468,7 @@ local function pregenerate()
 	}
 	-- Grid maps from feature mods (geoform_crags: where the mountains are
 	-- young and glacier-carved).
+	collect()
 	geoform.run_pregen_steps("maps", {model = model, maps = maps, pack = pack, geo = tec.geo,
 		heat = heat0, chill = chill, active = active, intra = intra, terrain = tec,
 		settings = S, conf = CONF, log = log, X = X, Y = Y}, features)
@@ -469,6 +480,7 @@ local function pregenerate()
 		maps.humidity = pack(hum, 1, false)
 		-- Grid features that need the climate (geoform_atolls: sunken
 		-- volcanoes in warm seas; geoform_wetlands: the marsh map).
+		collect()
 		geoform.run_pregen_steps("climate", {model = model, maps = maps, pack = pack,
 			heat = heat, hum = hum, volcanoes = tec.volcanoes, settings = S, conf = CONF,
 			log = log, X = X, Y = Y}, features)
