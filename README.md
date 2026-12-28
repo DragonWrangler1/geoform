@@ -664,20 +664,25 @@ slope.
 ### Biome palette (Minetest Game)
 
 With the `geoform_palette` mod enabled, a Minetest Game world uses geoform's own
-biome set instead of the game's: one or two land biomes for each
+biome set instead of the game's: one to three land biomes for each
 real-world climate zone, all built from Minetest Game's nodes, trees and
 plants.
 
 | Zone | Biome | Ground and plants |
 |---|---|---|
 | Ice | ice sheet | snow and ice, frozen sea |
+| Alpine | alpine rock | bare stone and scree above the treeline, snow-capped |
 | Tundra | tundra | permafrost, moss, snow patches, blueberries |
 | Polar desert | polar desert | gravel and stony permafrost, snow patches |
+| Bog | bog | moss with small pools, stunted spruce and pine scrub, ferns, blueberries |
+| Cold steppe | cold steppe | short dry grass, stony ground, snow in hollows |
 | Taiga | snowy taiga, boreal forest | snow-laden spruce; spruce, Scots pine and birch on litter, ferns |
-| Temperate desert | temperate desert | silver sand, dry shrubs |
+| Temperate desert | temperate desert, rock desert | silver sand, dry shrubs; bare sandstone with drifts of sand and gravel |
+| Parkland | aspen parkland | grassland with groves of aspen and birch, flowers |
 | Steppe | dry steppe, prairie | dry grass and bare dirt; tall grass, flowers, old lone apple trees |
 | Shrubland | shrubland | bushes, acacia bushes, dry grass |
-| Temperate forest and rainforest | deciduous, mixed and coniferous forest | apple and aspen; aspen, birch, spruce and Scots pine; spruce and ferns, from warm to cool and wet |
+| Temperate forest and rainforest | deciduous, mixed and coniferous forest, temperate rainforest | apple and aspen; aspen, birch, spruce and Scots pine; spruce and ferns, from warm to cool and wet; dense old-growth spruce, a fern floor, mossy stones and fallen logs |
+| Thorn scrub | thorn scrub | bare dry dirt, acacia thickets, small cacti, the odd wide acacia |
 | Hot desert | desert, sand desert | desert sand and cacti; sand over sandstone |
 | Savanna | savanna | acacia, dry grass, wild cotton |
 | Tropical dry forest | tropical dry forest | jungle and acacia trees in grass |
@@ -686,8 +691,9 @@ plants.
 Each has its shore (gravel, dunes with marram grass, sand, papyrus on dry
 dirt, or swamp with papyrus and stilt-rooted trees in the shallows) and sea floor
 (frozen, gravel, sand with kelp, or coral in warm seas). The climate points
-are the centres of the zones on a test planet; there 90% of the land gets a
-biome of the right zone. The biomes are named `geoform:<name>`, so the
+are the centres of the zones on a test planet, with the newer biomes
+placed in the gaps between them so that no biome covers more than about 8%
+of a typical world's land. The biomes are named `geoform:<name>`, so the
 world's `geoform_biomes.conf` can move them like any other.
 
 The palette also colours Minetest Game's grass by climate, in the way of

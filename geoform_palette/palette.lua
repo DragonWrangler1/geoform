@@ -1,6 +1,6 @@
 -- Geoform's own biome set for Minetest Game (mod geoform_palette).
 --
--- One or two land biomes for each real-world climate zone (Whittaker),
+-- One to three land biomes for each real-world climate zone (Whittaker),
 -- each with its shore and sea floor, built from Minetest Game's nodes,
 -- trees and plants. Climate points are the centres of the zones on a test
 -- planet (see README, "Biome palette"). It replaces the game's biomes and
@@ -56,14 +56,24 @@ function P.register(sea)
 	local LANDS = {
 		{"ice_sheet", -8, 30, top = "default:snowblock", fill = "default:ice", df = 4,
 			dust = "default:snowblock", bed = "default:gravel", shore = "none", sea = "ice"},
+		{"alpine_rock", 12, 14, top = "default:stone", fill = "default:stone", df = 0,
+			bed = "default:gravel", shore = "gravel", sea = "gravel"},
 		{"tundra", 29, 48, top = "default:permafrost_with_stones", fill = "default:permafrost",
 			df = 1, bed = "default:gravel", shore = "gravel", sea = "gravel"},
 		{"polar_desert", 28, 2, top = "default:gravel", fill = "default:permafrost", df = 2,
 			bed = "default:gravel", shore = "gravel", sea = "gravel"},
+		{"bog", 28, 88, top = "default:permafrost_with_moss", fill = "default:dirt", df = 3,
+			bed = "default:gravel", shore = "gravel", sea = "gravel"},
+		{"cold_steppe", 42, 18, top = "default:dirt_with_dry_grass", fill = "default:dirt",
+			df = 2, bed = "default:gravel", shore = "gravel", sea = "gravel"},
 		{"snowy_taiga", 43, 45, top = "default:dirt_with_snow", fill = "default:dirt", df = 3,
 			dust = "default:snow", bed = "default:gravel", shore = "gravel", sea = "kelp"},
 		{"boreal_forest", 43, 73, top = "default:dirt_with_coniferous_litter",
 			fill = "default:dirt", df = 3, bed = "default:gravel", shore = "gravel", sea = "kelp"},
+		{"rock_desert", 56, 4, top = "default:desert_sandstone",
+			fill = "default:desert_sandstone", df = 2, shore = "sand", sea = "kelp"},
+		{"aspen_parkland", 54, 40, top = "default:dirt_with_grass", fill = "default:dirt",
+			df = 3, shore = "dunes", sea = "kelp"},
 		{"temperate_desert", 70, 12, top = "default:silver_sand", fill = "default:silver_sand",
 			df = 2, shore = "sand", sea = "kelp"},
 		{"dry_steppe", 62, 35, top = "default:dry_dirt_with_dry_grass", fill = "default:dry_dirt",
@@ -78,6 +88,10 @@ function P.register(sea)
 			shore = "dunes", sea = "kelp"},
 		{"coniferous_forest", 58, 82, top = "default:dirt_with_coniferous_litter",
 			fill = "default:dirt", df = 3, shore = "dunes", sea = "kelp"},
+		{"temperate_rainforest", 64, 96, top = "default:dirt_with_coniferous_litter",
+			fill = "default:dirt", df = 3, bed = "default:gravel", shore = "gravel", sea = "kelp"},
+		{"thorn_scrub", 78, 28, top = "default:dry_dirt", fill = "default:dry_dirt", df = 3,
+			shore = "dry", sea = "sand"},
 		{"desert", 88, 10, top = "default:desert_sand", fill = "default:desert_sand", df = 1,
 			stone = "default:desert_stone", shore = "desert", sea = "coral"},
 		{"sand_desert", 87, 25, top = "default:sand", fill = "default:sand", df = 1,
@@ -205,6 +219,34 @@ function P.register(sea)
 			"default:gravel"}, sidelen = 4, noise_params = noise(0, 1.0, 100, 172555),
 		biomes = biomes({"tundra", "polar_desert", "tundra_shore", "polar_desert_shore"}),
 		y_min = SHORE, decoration = "default:snow"})
+	-- alpine rock: scree on bare stone (geoform_snow adds the snow)
+	simple({place_on = {"default:stone"}, sidelen = 4, noise_params = noise(-0.3, 1.2, 40, 7101),
+		biomes = biomes({"alpine_rock"}), decoration = "default:gravel", place_offset_y = -1,
+		flags = "force_placement"})
+	-- cold steppe: stony ground and snow in hollows
+	simple({place_on = {DGRASS}, sidelen = 4, noise_params = noise(-0.5, 1.5, 60, 7103),
+		biomes = biomes({"cold_steppe"}), decoration = "default:permafrost_with_stones",
+		place_offset_y = -1, flags = "force_placement"})
+	simple({place_on = {DGRASS, "default:permafrost_with_stones"}, sidelen = 4,
+		noise_params = noise(-0.3, 0.9, 100, 7104), biomes = biomes({"cold_steppe"}),
+		decoration = "default:snow"})
+	-- rock desert: drifts of sand and gravel on the bare sandstone
+	simple({place_on = {"default:desert_sandstone"}, sidelen = 4,
+		noise_params = noise(-0.2, 1.0, 50, 7105), biomes = biomes({"rock_desert"}),
+		decoration = "default:sand", place_offset_y = -1, flags = "force_placement"})
+	simple({place_on = {"default:desert_sandstone"}, sidelen = 4,
+		noise_params = noise(-0.7, 1.2, 30, 7106), biomes = biomes({"rock_desert"}),
+		decoration = "default:gravel", place_offset_y = -1, flags = "force_placement"})
+	-- thorn scrub: patches of dry grass on bare dry dirt
+	simple({place_on = {"default:dry_dirt"}, sidelen = 4, noise_params = noise(0.15, 1.0, 30, 7107),
+		biomes = biomes({"thorn_scrub"}), decoration = DRY, place_offset_y = -1,
+		flags = "force_placement"})
+	-- bog: small pools in the moss, only on flat ground (every neighbour
+	-- moss or water, so the water stays put)
+	simple({place_on = {"default:permafrost_with_moss"}, sidelen = 4,
+		noise_params = noise(-0.35, 0.6, 24, 7108), biomes = biomes({"bog"}),
+		decoration = "default:water_source", place_offset_y = -1, flags = "force_placement",
+		spawn_by = {"default:permafrost_with_moss", "default:water_source"}, num_spawn_by = 8})
 
 	-- Trees
 	-- Geoform's own trees (schematics/<species>_<form>_<n>.mts, made by
@@ -267,6 +309,16 @@ function P.register(sea)
 	grove("pine_small", {LITTER}, {"boreal_forest", "coniferous_forest"},
 		noise(0.010, -0.048, 250, 2, 3, 0.66))
 	tree("pine_bush", {SNOWY}, {"snowy_taiga"}, noise(-0.004, 0.01, 100, 137, 3, 0.7))
+	-- temperate rainforest: dense old-growth spruce, giants among them
+	grove("pine_old", {LITTER}, {"temperate_rainforest"}, noise(0.003, 0.003, 250, 23, 3, 0.66))
+	grove("pine_spruce", {LITTER}, {"temperate_rainforest"}, noise(0.03, 0.02, 250, 24, 3, 0.66))
+	grove("aspen_tall", {LITTER}, {"temperate_rainforest"}, noise(0.0, 0.004, 250, 25, 3, 0.66))
+	log("pine_log", LITTER, {"temperate_rainforest"}, 0.004)
+	-- bog: stunted spruce and pine scrub on the moss, a few birches
+	local MOSS = "default:permafrost_with_moss"
+	grove("pine_small", {MOSS}, {"bog"}, noise(0.001, 0.005, 120, 26, 3, 0.66))
+	tree("pine_bush", {MOSS}, {"bog"}, noise(0.002, 0.008, 100, 27, 3, 0.7))
+	grove("birch_single", {MOSS}, {"bog"}, 0.0006)
 	log("pine_log", LITTER, {"boreal_forest", "coniferous_forest"}, 0.0018)
 	log("pine_log", SNOWY, {"snowy_taiga"}, 0.0012)
 	-- apple: forest and orchard-like trees, old ones alone on the prairie
@@ -288,11 +340,18 @@ function P.register(sea)
 		noise(0.002, 0.004, 250, 12, 3, 0.66))
 	grove("aspen_young", {GRASS, LITTER}, {"mixed_forest", "deciduous_forest"}, 0.002)
 	log("aspen_log", GRASS, {"mixed_forest", "deciduous_forest"}, 0.0012)
+	-- aspen parkland: groves of aspen and birch in open grassland
+	grove("aspen_tall", {GRASS}, {"aspen_parkland"}, noise(-0.008, 0.03, 60, 28, 3, 0.6))
+	grove("birch_clump", {GRASS}, {"aspen_parkland"}, noise(-0.003, 0.01, 60, 29, 3, 0.6))
+	grove("aspen_young", {GRASS}, {"aspen_parkland"}, noise(-0.004, 0.012, 60, 28, 3, 0.6))
 	-- acacia
 	grove("acacia_umbrella", {DRY}, {"savanna"}, noise(0.0008, 0.0024, 250, 2, 3, 0.66))
 	grove("acacia_wide", {DRY}, {"savanna"}, noise(0.0003, 0.001, 250, 13, 3, 0.66))
 	grove("acacia_umbrella", {GRASS}, {"tropical_dry_forest"}, noise(0.004, 0.004, 250, 7, 3, 0.66))
 	log("acacia_log", DRY, {"savanna"}, 0.0008)
+	-- thorn scrub: a lone wide acacia here and there
+	grove("acacia_wide", {DRY, "default:dry_dirt"}, {"thorn_scrub"},
+		noise(0.0, 0.0005, 250, 30, 3, 0.66))
 	-- jungle
 	jungle("emergent", {JLITTER}, {"rainforest"}, noise(0.002, 0.004, 250, 2685, 3, 0.7))
 	jungle("canopy", {JLITTER}, {"rainforest"}, 0.045)
@@ -308,32 +367,45 @@ function P.register(sea)
 	tree("bush", {GRASS}, {"prairie", "deciduous_forest", "tropical_dry_forest"},
 		noise(-0.004, 0.01, 100, 137, 3, 0.7))
 	tree("bush", {DGRASS}, {"shrubland"}, noise(0.02, 0.02, 100, 137, 3, 0.7))
-	tree("blueberry_bush", {GRASS, LITTER, SNOWY, DGRASS},
-		{"prairie", "mixed_forest", "boreal_forest", "coniferous_forest", "shrubland", "tundra"},
+	tree("bush", {GRASS}, {"aspen_parkland"}, noise(-0.002, 0.006, 100, 137, 3, 0.7))
+	tree("blueberry_bush", {GRASS, LITTER, SNOWY, DGRASS, MOSS},
+		{"prairie", "mixed_forest", "boreal_forest", "coniferous_forest", "shrubland", "tundra",
+			"bog", "aspen_parkland"},
 		noise(-0.004, 0.01, 100, 697, 3, 0.7), {place_offset_y = 1})
 	tree("acacia_bush", {DRY, DGRASS}, {"savanna", "shrubland"},
 		noise(-0.004, 0.01, 100, 90155, 3, 0.7))
 	tree("large_cactus", {"default:desert_sand"}, {"desert"},
 		noise(-0.0003, 0.0009, 200, 230, 3, 0.6))
+	-- thorn scrub: acacia thickets and small cacti
+	tree("acacia_bush", {DRY, "default:dry_dirt"}, {"thorn_scrub"},
+		noise(0.006, 0.012, 60, 7109, 3, 0.7))
+	simple({place_on = {"default:dry_dirt", DRY}, noise_params = noise(-0.001, 0.003, 200, 7110),
+		biomes = biomes({"thorn_scrub"}), decoration = "default:cactus", height = 1,
+		height_max = 3})
 	simple({place_on = {"default:desert_sand"}, noise_params = noise(-0.0003, 0.0009, 200, 230),
 		biomes = biomes({"desert"}), decoration = "default:cactus", height = 2, height_max = 5})
 	simple({place_on = {"default:desert_sand", "default:sand", "default:silver_sand",
-			"default:gravel", "default:permafrost_with_stones", DRY},
+			"default:gravel", "default:permafrost_with_stones", DRY, DGRASS, "default:dry_dirt",
+			"default:desert_sandstone"},
 		noise_params = noise(0, 0.02, 200, 329),
 		biomes = biomes({"desert", "sand_desert", "temperate_desert", "polar_desert", "tundra",
-			"dry_steppe"}),
+			"dry_steppe", "cold_steppe", "thorn_scrub", "rock_desert"}),
 		decoration = "default:dry_shrub", param2 = 4})
 
 	-- Grass, ferns and plants
 	for len = 1, 5 do
 		simple({place_on = {GRASS}, noise_params = noise(0.2 - 0.03 * len, 0.1, 200, 329),
-			biomes = biomes({"prairie"}), decoration = "default:grass_" .. len})
+			biomes = biomes({"prairie", "aspen_parkland"}), decoration = "default:grass_" .. len})
 		simple({place_on = {GRASS}, noise_params = noise(0.03 - 0.01 * len, 0.03, 200, 329),
 			biomes = biomes({"deciduous_forest", "mixed_forest", "tropical_dry_forest"}),
 			decoration = "default:grass_" .. len})
 		simple({place_on = {DRY, DGRASS}, noise_params = noise(0.10 - 0.015 * len, 0.06, 200, 329),
-			biomes = biomes({"savanna", "dry_steppe", "shrubland"}),
+			biomes = biomes({"savanna", "dry_steppe", "shrubland", "thorn_scrub"}),
 			decoration = "default:dry_grass_" .. len})
+		if len <= 3 then
+			simple({place_on = {DGRASS}, noise_params = noise(0.06 - 0.015 * len, 0.04, 200, 331),
+				biomes = biomes({"cold_steppe"}), decoration = "default:dry_grass_" .. len})
+		end
 	end
 	simple({place_on = {"default:silver_sand"}, noise_params = noise(-0.01, 0.02, 200, 330),
 		biomes = biomes({"temperate_desert"}), decoration = "default:dry_grass_1"})
@@ -342,11 +414,16 @@ function P.register(sea)
 		simple({place_on = {LITTER}, noise_params = noise(0, 0.2, 100, 14936 + len, 3, 0.7),
 			biomes = biomes({"coniferous_forest", "boreal_forest", "mixed_forest"}),
 			decoration = "default:fern_" .. len})
+		-- a thick fern floor in the temperate rainforest, a few in the bog
+		simple({place_on = {LITTER}, noise_params = noise(0.12, 0.12, 60, 7111 + len, 3, 0.7),
+			biomes = biomes({"temperate_rainforest"}), decoration = "default:fern_" .. len})
+		simple({place_on = {MOSS}, noise_params = noise(0, 0.04, 60, 7114 + len, 3, 0.7),
+			biomes = biomes({"bog"}), decoration = "default:fern_" .. len})
 		simple({place_on = {GRASS}, noise_params = noise(0, 0.2, 100, 14936 + len, 3, 0.7),
 			biomes = biomes({"mixed_forest"}), decoration = "default:fern_" .. len})
 		simple({place_on = {"default:sand"}, noise_params = noise(-0.7, 4.0, 16, 513337, 1, 0.0,
 				"absvalue, eased"),
-			biomes = biomes({"prairie_shore", "dry_steppe_shore", "shrubland_shore",
+			biomes = biomes({"prairie_shore", "dry_steppe_shore", "aspen_parkland_shore", "shrubland_shore",
 				"deciduous_forest_shore", "mixed_forest_shore", "coniferous_forest_shore"}),
 			y_min = SHORE, y_max = LAND - 1, decoration = "default:marram_grass_" .. len})
 	end
@@ -354,6 +431,10 @@ function P.register(sea)
 		decoration = "default:junglegrass"})
 	simple({place_on = {GRASS}, fill_ratio = 0.02, biomes = biomes({"tropical_dry_forest"}),
 		decoration = "default:junglegrass"})
+	-- mossy stones on the rainforest floor
+	simple({place_on = {LITTER}, noise_params = noise(-0.002, 0.006, 80, 7117),
+		biomes = biomes({"temperate_rainforest"}), decoration = "default:mossycobble",
+		height = 1, height_max = 2})
 	core.register_decoration({deco_type = "schematic", place_on = {"default:dirt"}, sidelen = 16,
 		noise_params = noise(-0.3, 0.7, 200, 354, 3, 0.7),
 		biomes = biomes({"tropical_dry_forest_shore", "rainforest_shore"}),
@@ -382,12 +463,12 @@ function P.register(sea)
 	if core.get_modpath("flowers") then
 		local flowers = {
 			{"rose", {"prairie", "deciduous_forest", "shrubland"}},
-			{"tulip", {"prairie", "deciduous_forest", "mixed_forest"}},
-			{"dandelion_yellow", {"prairie", "deciduous_forest", "mixed_forest"}},
-			{"dandelion_white", {"prairie", "mixed_forest", "boreal_forest"}},
+			{"tulip", {"prairie", "deciduous_forest", "mixed_forest", "aspen_parkland"}},
+			{"dandelion_yellow", {"prairie", "deciduous_forest", "mixed_forest", "aspen_parkland"}},
+			{"dandelion_white", {"prairie", "mixed_forest", "boreal_forest", "aspen_parkland"}},
 			{"chrysanthemum_green", {"prairie", "deciduous_forest"}},
 			{"geranium", {"prairie", "shrubland", "tropical_dry_forest"}},
-			{"viola", {"prairie", "deciduous_forest", "mixed_forest", "shrubland"}},
+			{"viola", {"prairie", "deciduous_forest", "mixed_forest", "shrubland", "aspen_parkland"}},
 			{"tulip_black", {"deciduous_forest", "tropical_dry_forest"}},
 		}
 		for i, f in ipairs(flowers) do
@@ -400,7 +481,7 @@ function P.register(sea)
 			if exists("flowers:" .. m) then
 				simple({place_on = {LITTER, JLITTER}, noise_params = noise(0, 0.006, 250,
 						2 + i), biomes = biomes({"mixed_forest", "coniferous_forest",
-						"boreal_forest", "rainforest"}),
+						"boreal_forest", "rainforest", "temperate_rainforest"}),
 					decoration = "flowers:" .. m})
 				simple({place_on = {GRASS}, noise_params = noise(0, 0.006, 250, 2 + i),
 					biomes = biomes({"deciduous_forest", "mixed_forest"}),
@@ -422,15 +503,17 @@ function P.register(sea)
 	end
 	if core.get_modpath("butterflies") and exists("butterflies:butterfly_white") then
 		simple({place_on = {GRASS}, place_offset_y = 2, sidelen = 80, fill_ratio = 0.005,
-			biomes = biomes({"prairie", "deciduous_forest", "shrubland"}),
+			biomes = biomes({"prairie", "deciduous_forest", "shrubland", "aspen_parkland"}),
 			decoration = {"butterflies:butterfly_white", "butterflies:butterfly_red",
 				"butterflies:butterfly_violet"},
 			spawn_by = "group:flower", num_spawn_by = 1})
 	end
 	if core.get_modpath("fireflies") and exists("fireflies:hidden_firefly") then
-		simple({place_on = {GRASS, LITTER, JLITTER, "default:dirt"}, fill_ratio = 0.0005,
+		simple({place_on = {GRASS, LITTER, JLITTER, "default:dirt", "default:permafrost_with_moss"},
+			fill_ratio = 0.0005,
 			biomes = biomes({"deciduous_forest", "mixed_forest", "coniferous_forest",
-				"tropical_dry_forest", "rainforest", "rainforest_shore"}),
+				"tropical_dry_forest", "rainforest", "rainforest_shore", "temperate_rainforest",
+				"bog"}),
 			y_min = SHORE, decoration = "fireflies:hidden_firefly"})
 	end
 end
