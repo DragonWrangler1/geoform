@@ -231,6 +231,13 @@ local MAPS = {"dem", "lakes", "dirs", "rivers", "offset_x", "offset_y", "geo", "
 -- Worlds made before the climate model have no climate maps.
 local OPTIONAL_MAPS = {"heat", "humidity", "rain", "canyon", "wetup", "crag", "rock", "wet"}
 
+-- A grid map a feature mod adds at pregeneration (ctx.maps[name]), saved
+-- and loaded with the grid. Call at load time.
+function geoform.register_grid_map(name)
+	for _, n in ipairs(OPTIONAL_MAPS) do if n == name then return end end
+	OPTIONAL_MAPS[#OPTIONAL_MAPS + 1] = name
+end
+
 local function read_file(path)
 	local f = io.open(path, "rb")
 	if not f then return nil end

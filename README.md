@@ -75,6 +75,7 @@ enabled or disabled per world like any mod:
 | `geoform_snow` | snow by climate: patchy when cool, complete when cold | `geoform_palette` |
 | `geoform_glaciers` | glacial valleys, fjords and moraines with erratic boulders (grid feature) | `geoform_climate` |
 | `geoform_wetlands` | river deltas (grid feature), and marshes with pools, oxbow lakes, reeds and lilies | |
+| `geoform_meanders` | lowland rivers that meander across their floodplains, with oxbow lakes (grid feature) | |
 | `geoform_atolls` | atolls on sunken volcanoes in warm seas (grid feature), with coral | `geoform_climate` |
 | `geoform_lava` | lava creeks on some active volcanoes | |
 | `geoform_crags` | jagged crags on young, glacier-carved ranges (crag map: grid feature) | |
@@ -484,6 +485,24 @@ Atolls (`geoform_atolls`):
   wandering reef flat awash at sea level with sand islets on it, and the
   reef front drops steeply into deep water outside. The lagoon floor and
   reef front are partly coral blocks and rooted corals.
+
+Meanders (`geoform_meanders`):
+- The larger rivers (at least 6 nodes wide) meander where their course
+  falls gently, outside canyons and lakes. Each such reach is grown at
+  pregeneration by a meander migration model: the channel moves sideways
+  at a rate set by its curvature there and upstream, so bends grow,
+  sharpen and drift downstream, and the banks erode unevenly. When the
+  neck of a loop closes the river cuts through it, and the loop is left
+  as an oxbow lake. Gentler reaches wind more.
+- The meanders stay on the valley floor (the river cuts into ground a
+  few nodes above it, not into hillsides) and keep clear of the other
+  rivers; creeks they cross run into them. The ends of each reach stay
+  where they were, so the river network is unchanged around them, and
+  the tributaries that joined the old course reach the new one through
+  short channels.
+- At map time the channel has the same bed as the other rivers, low
+  banks that hold the water, and cut banks where it runs into higher
+  ground.
 
 Deltas and marshes (`geoform_wetlands`):
 - A share of the large rivers that reach the open ocean (`delta_share`,

@@ -66,6 +66,9 @@ local ccan -- canyon depth map (nil in older worlds)
 -- older worlds)
 local crock, cwet
 local cwup -- wettest humidity upstream of each cell, along the rivers
+-- cells whose channel is drawn by a feature mod instead (geoform_meanders;
+-- nil in worlds without it)
+local cmean
 local cheat, chum, crain -- climate maps (nil in worlds made before the climate model)
 local map_offset = {x = 0, z = 0}
 
@@ -93,6 +96,7 @@ local function load()
 	if maps.canyon then ccan = loader(maps.canyon, 1, false) end
 	if maps.rock then crock = loader(maps.rock, 1, false) end
 	if maps.wet then cwet = loader(maps.wet, 1, false) end
+	if maps.meander then cmean = loader(maps.meander, 1, false) end
 	if S.center then
 		map_offset.x = blocksize * X / 2
 		map_offset.z = blocksize * Z / 2
@@ -292,6 +296,7 @@ end
 local WASH_RAIN = 0.27
 local wash_catchment = 2 * min_catchment
 local function channel_width(i)
+	if cmean and cmean[i] ~= 0 then return 0 end
 	local f = abs(rivers[i])
 	if f >= min_catchment then return river_width(f) end
 	if crain then
@@ -606,6 +611,9 @@ end
 local DISTORT = S.distort * blocksize
 local warp_maps = {}
 local wbx, wbz = {}, {}
+-- (for column passes: where the warp put each column of the work area)
+G.WBX, G.WBZ = wbx, wbz
+function G.warped() return DISTORT > 0 end
 local th, lh, gh, rh, rwh, cdh, wuh = {}, {}, {}, {}, {}, {}, {}
 local EWU = {} -- per column: wettest humidity upstream of the nearest river (-1: unknown)
 G.GEO, G.LAVA, G.RD, G.RW = {}, {}, {}, {}
@@ -1051,7 +1059,8 @@ do
 		local margin = math.ceil(dist_amp * NMAX) + 1
 		layer(PX, PZ, x0, z0, nx, nz, margin, 1795, WARP.wiggle_spread, 2, 0.4, w_amp)
 		margin = margin + math.ceil(wig_amp * NMAX) + 1
-		if RIVER_STYLE >= 2 then
+		-- (not where a feature mod draws real meanders)
+		if RIVER_STYLE >= 2 and not cmean then
 			flatness(x0, z0, nx, nz, margin)
 			layer(PX, PZ, x0, z0, nx, nz, margin, 4417, WARP.meander_spread, 2, 0.4, m_amp)
 		end
@@ -2284,7 +2293,7 @@ function G.add_stream_pass(fn, stage, order)
 		return oa[2] < ob[2]
 	end)
 end
-local SPCTX = {H = EH, WS = EWS, LAVA = ELAVA, GEO = EGEO, RD = ERD, INL = INL}
+local SPCTX = {H = EH, WS = EWS, LAVA = ELAVA, GEO = EGEO, RD = ERD, INL = INL, RW = ERW, LK = ELK}
 local function stream_passes(stage, ex0, ez0, enx, enz, sea, vols)
 	local sps = G.stream_passes[stage]
 	if not sps[1] then return end

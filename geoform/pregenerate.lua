@@ -571,7 +571,7 @@ local function pregenerate()
 	-- Grid maps from feature mods (geoform_crags: where the mountains are
 	-- young and glacier-carved).
 	collect()
-	geoform.run_pregen_steps("maps", {model = model, maps = maps, pack = pack, geo = tec.geo,
+	geoform.run_pregen_steps("maps", {model = model, maps = maps, pack = pack, geo = tec.geo, seed = seed32,
 		heat = heat0, chill = chill, active = active, intra = intra, terrain = tec,
 		settings = S, conf = CONF, log = log, X = X, Y = Y}, features)
 	if cp then
