@@ -87,6 +87,9 @@ local function box_blur(a, tmp, X, Y, r)
 end
 
 local function noise_map(X, Y, seed, spread, octaves, persist)
+	-- (octaves finer than a cell are left out: the grid cannot show them,
+	-- and the engine refuses them)
+	while octaves > 1 and spread / 2 ^ (octaves - 1) < 1 do octaves = octaves - 1 end
 	local nm = ValueNoiseMap({
 		offset = 0, scale = 1, seed = seed,
 		spread = {x = spread, y = spread, z = spread},

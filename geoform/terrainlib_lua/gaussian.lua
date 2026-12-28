@@ -115,7 +115,8 @@ local function gaussian_blur_approx(map, sigma, n, map2)
 	map2 = map2 or {}
 	local sizes = get_box_size(sigma, n)
 	for i=1, n do
-		box_blur_2d(map, sizes[i], map2)
+		-- (a box of 1 changes nothing; box_blur_1d needs at least 3)
+		if sizes[i] > 1 then box_blur_2d(map, sizes[i], map2) end
 	end
 	return map
 end

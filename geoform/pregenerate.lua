@@ -126,9 +126,12 @@ local function pregenerate()
 	-- Small-scale roughness that the rivers organise into drainage networks.
 	local function rough_map(sd)
 		local sp = 160 / RS -- (4800 nodes)
+		-- (octaves finer than a cell are left out)
+		local oct = 6
+		while oct > 1 and sp / 2 ^ (oct - 1) < 1 do oct = oct - 1 end
 		return ValueNoiseMap({
 			offset = 0, scale = 1, seed = sd,
-			spread = {x = sp, y = sp, z = sp}, octaves = 6, persistence = 0.55,
+			spread = {x = sp, y = sp, z = sp}, octaves = oct, persistence = 0.55,
 			lacunarity = 2, flags = "eased",
 		}, {x = X, y = Y, z = 1}):get_2d_map_flat({x = 0, y = 0})
 	end
