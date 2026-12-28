@@ -594,13 +594,19 @@ local function show_map(player)
 		or ("[combine:%dx%d:%d,%d=%s"):format(pw, ph, -px0, -py0, TEX)
 	local history = view.history and hist
 	local fog = not full and fog_texture(name, u0, v0, wu, hv) or nil
+	-- the map's place in the window: as large as fits in the square
+	-- (size), keeping the shape of the world, centred
 	local S0, size = 0.3, 11.4
+	local mw, mh = size, size
+	if MAP_H > MAP_PX then mw = size * MAP_PX / MAP_H else mh = size * MAP_H / MAP_PX end
+	local mx0, my0 = S0 + (size - mw) / 2, S0 + (size - mh) / 2
+	local rect = ("%f,%f;%f,%f"):format(mx0, my0, mw, mh)
 	-- map position of a world point, or nil outside the view
 	local function place(x, z)
 		local mu, mv = to_map(x, z)
 		mu, mv = (mu - u0) / wu, (mv - v0) / hv
 		if mu < 0 or mv < 0 or mu > 1 or mv > 1 then return nil end
-		return S0 + mu * size, S0 + mv * size
+		return mx0 + mu * mw, my0 + mv * mh
 	end
 	local esc = core.formspec_escape
 	local fs = {
@@ -612,21 +618,21 @@ local function show_map(player)
 	if history then
 		-- the whole map, at a step of its history or playing through it
 		if view.play then
-			fs[#fs + 1] = ("animated_image[%f,%f;%f,%f;hanim;%s;%d;%d;1]"):format(S0, S0, size, size,
+			fs[#fs + 1] = ("animated_image[%s;hanim;%s;%d;%d;1]"):format(rect,
 				HIST_TEX, hist.frames, 700)
 		else
-			fs[#fs + 1] = ("image[%f,%f;%f,%f;%s]"):format(S0, S0, size, size,
+			fs[#fs + 1] = ("image[%s;%s]"):format(rect,
 				esc(("%s^[verticalframe:%d:%d"):format(HIST_TEX, hist.frames, view.hframe or 0)))
 		end
 	else
-		fs[#fs + 1] = ("image[%f,%f;%f,%f;%s]"):format(S0, S0, size, size, esc(base))
+		fs[#fs + 1] = ("image[%s;%s]"):format(rect, esc(base))
 	end
 	if view.plates and plates_ready and not history then
 		local ptex = zoom == 1 and PLATE_TEX
 			or ("[combine:%dx%d:%d,%d=%s"):format(pw, ph, -px0, -py0, PLATE_TEX)
-		fs[#fs + 1] = ("image[%f,%f;%f,%f;%s]"):format(S0, S0, size, size, esc(ptex))
+		fs[#fs + 1] = ("image[%s;%s]"):format(rect, esc(ptex))
 	end
-	if fog then fs[#fs + 1] = ("image[%f,%f;%f,%f;%s]"):format(S0, S0, size, size, esc(fog)) end
+	if fog then fs[#fs + 1] = ("image[%s;%s]"):format(rect, esc(fog)) end
 	local function add(s) fs[#fs + 1] = s end
 	-- waypoints
 	local list = get_waypoints(player)
@@ -656,11 +662,11 @@ local function show_map(player)
 		add(("box[%f,%f;0.16,0.16;#ff3030]"):format(mx - 0.08, my - 0.08))
 	end
 	-- clickable cells over the map
-	local cs = size / PICK_N
+	local cw, ch = mw / PICK_N, mh / PICK_N
 	for j = 0, PICK_N - 1 do
 		for i = 0, PICK_N - 1 do
 			add(("image_button[%.3f,%.3f;%.3f,%.3f;blank.png;p%d_%d;;false;false]"):format(
-				S0 + i * cs, S0 + j * cs, cs, cs, i, j))
+				mx0 + i * cw, my0 + j * ch, cw, ch, i, j))
 		end
 	end
 	-- side panel
@@ -889,7 +895,11 @@ local function ensure_picture(pos)
 		if not obj then return end
 	end
 	obj:set_yaw(core.dir_to_yaw(-d))
-	obj:set_properties({textures = {tex, tex}})
+	-- (2 x 2 nodes, or narrower or lower to keep the world's shape)
+	local vw, vh = 2, 2
+	if MAP_H and MAP_H > MAP_PX then vw = 2 * MAP_PX / MAP_H
+	elseif MAP_H then vh = 2 * MAP_H / MAP_PX end
+	obj:set_properties({textures = {tex, tex}, visual_size = {x = vw, y = vh}})
 end
 
 local function remove_pictures(pos)
