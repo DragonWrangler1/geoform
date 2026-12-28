@@ -486,6 +486,7 @@ end
 
 core.register_on_mods_loaded(function()
 	local maps, meta = load_grid()
+	local release_memory -- set when the grid is made now
 	if maps then
 		core.log("action", "[geoform] Loaded world grid")
 		-- grid features enabled now but not in this grid, or the reverse
@@ -518,7 +519,8 @@ core.register_on_mods_loaded(function()
 		end
 	else
 		core.log("action", "[geoform] Generating world grid, this may take a while...")
-		local pregenerate = dofile(modpath .. "/pregenerate.lua")
+		local pregenerate
+		pregenerate, release_memory = dofile(modpath .. "/pregenerate.lua")
 		maps, meta = pregenerate()
 		save_grid(maps, meta)
 	end
@@ -529,6 +531,11 @@ core.register_on_mods_loaded(function()
 		core.safe_file_write(datapath .. "wetup.v2", "")
 		core.log("action", ("[geoform] Built upstream wetness map (%.1f s)")
 			:format((core.get_us_time() - t0) / 1e6))
+	end
+	-- (after pregeneration: free its memory now, see pregenerate.lua)
+	if release_memory then
+		release_memory()
+		release_memory = nil
 	end
 	geoform.meta = meta
 	geoform.maps = maps

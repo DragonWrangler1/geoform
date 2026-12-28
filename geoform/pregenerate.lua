@@ -31,6 +31,18 @@ local function collect()
 	collectgarbage()
 end
 
+-- Once the grid is made: LuaJIT's compiled code for the pregeneration
+-- loops keeps references to the large tables they worked on (as trace
+-- constants), so they cannot be collected until it is flushed. Without
+-- this, a world's first start kept about 2.5 GB that a later start never
+-- has. (jit.flush is allowed to mods; the code is compiled again as needed.)
+local function release()
+	local jit = rawget(_G, "jit")
+	if jit and jit.flush then jit.flush() end
+	collectgarbage()
+	collectgarbage()
+end
+
 -- one-character strings for every byte value (packing without string.char
 -- calls per cell)
 local BYTE = {}
@@ -572,8 +584,9 @@ local function pregenerate()
 		features = table.concat(features, ","),
 		planet = S.planet,
 	}
+	if cp and cp.finish then cp.finish() end
 	log(("Pregeneration finished in %.1f s"):format((core.get_us_time() - t0) / 1e6))
 	return maps, meta
 end
 
-return pregenerate
+return pregenerate, release

@@ -926,6 +926,8 @@ function M.generate(p)
 	end
 	log(("%d volcanoes"):format(#volcanoes))
 
+	-- (the scratch tables are released: the world is made once)
+	NSX, NSY, BLUR_SUMS = {}, {}, {}
 	return {
 		history = HIST and {age = HIST.T, pieces = HIST.NC} or nil,
 		rework = HIST and {FI = HIST.FI, FIP = HIST.FIP, w = HIST.rework,

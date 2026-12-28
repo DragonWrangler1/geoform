@@ -83,6 +83,11 @@ end
 
 -- Relative rainfall per grid cell (mean over land = 1) for this DEM.
 -- `out` is filled and returned. Cheap enough to call every erosion step.
+-- Releases the working tables of M.start (once the grid is made).
+function M.finish()
+	ctx = nil
+end
+
 function M.rain(dem, sea, p, out)
 	local X, Y = dem.X, dem.Y
 	local c = ctx

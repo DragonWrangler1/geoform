@@ -38,6 +38,7 @@ geoform.register_climate_model({
 			wind_from = wind,
 			rain = function(dem, sea, prev) return climate.rain(dem, sea, cp, prev) end,
 			biome_maps = function(dem, rain, sea) return climate.biome_maps(dem, rain, sea, cp) end,
+			finish = climate.finish,
 		}
 	end,
 })
