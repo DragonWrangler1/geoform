@@ -81,10 +81,12 @@ local function pregenerate()
 		X, Y, S.blocksize, X * S.blocksize / 1000))
 
 	-- The terrain source (geoform_plates): crust, uplift and landforms.
+	-- Without one, simple noise continents (fallback_terrain.lua).
 	local source = geoform.terrain_source
 	if not source then
-		error("[geoform] No terrain source: enable geoform_plates (or another terrain source mod) "
-			.. "to create a new world")
+		core.log("warning", "[geoform] No terrain source mod is enabled (such as geoform_plates): "
+			.. "using simple noise continents, with no plates or volcanoes")
+		source = dofile(modpath .. "/fallback_terrain.lua")
 	end
 	local tec = source.generate({
 		seed = seed32, X = X, Y = Y, cell = S.blocksize, vscale = S.vscale,

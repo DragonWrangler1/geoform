@@ -413,8 +413,8 @@ function geoform.run_pregen_steps(stage, ctx, ran)
 	end
 end
 
--- The terrain source (geoform_plates): one provider, needed to create a
--- world. source.generate(ctx) is called at pregeneration with ctx = {seed,
+-- The terrain source (geoform_plates): one provider. Without one, new
+-- worlds get simple noise continents (fallback_terrain.lua). source.generate(ctx) is called at pregeneration with ctx = {seed,
 -- X, Y, cell, vscale, relief_scale, age (plate time), cycle (plate cycle,
 -- in thousands of seeds; 0 = none), settings, conf, log}; it may use
 -- math.random (seeded by the core) and returns per grid cell (index

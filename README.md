@@ -50,8 +50,8 @@ warmer climate.
 ## Installation
 
 Put this folder in your `mods` directory as `geoform`. For a **new**
-world, enable the modpack (or at least `geoform` and `geoform_plates`)
-and choose the `singlenode` mapgen (Geoform switches to it if needed).
+world, enable the modpack (`geoform` alone works too, with simpler
+terrain) and choose the `singlenode` mapgen (Geoform switches to it if needed).
 The first start pregenerates the world grid, which takes one to two
 minutes and up to about 9 GB of memory for the full ±30,000-node world.
 It works with Minetest Game and other games that register biomes; no
@@ -59,14 +59,16 @@ mods outside the pack are required.
 
 Geoform is a modpack. The `geoform` mod is the map generator itself: it
 erodes a starting landscape into the world grid and builds the map from
-it. `geoform_plates` provides that starting landscape (plate tectonics)
-and is needed to create a new world; existing worlds keep their grid
-without it. The other mods in the pack are optional features, each
+it. `geoform_plates` provides that starting landscape (plate tectonics).
+Without it, new worlds get simple noise continents instead: mountain
+ranges, hill country and plains, eroded the same way, but no plates,
+plate history or volcanoes (so no plates overlay, cycle phase, rifts,
+volcanic ground or earthquakes). Existing worlds keep their grid either way. The other mods in the pack are optional features, each
 enabled or disabled per world like any mod:
 
 | Mod | Feature | Needs |
 |---|---|---|
-| `geoform_plates` | plate tectonics: the terrain source for new worlds (grid) | |
+| `geoform_plates` | plate tectonics: drifting continents, ranges at plate boundaries, volcanoes (grid; without it, noise continents) | |
 | `geoform_climate` | climate from geography: winds, rain shadows, heat; drives river sizes and biomes (grid feature) | |
 | `geoform_palette` | Geoform's own biomes, trees and climate-coloured grass (Minetest Game) | |
 | `geoform_autumn` | autumn colours on broadleaf trees in cool country | `geoform_palette` |
@@ -130,7 +132,8 @@ In the main environment (all described in `geoform/init.lua`):
 - `geoform.register_pregen_step(name, stage, fn, order)` adds a grid
   feature at a stage of pregeneration (`landscape`, `maps`, `climate`).
 - `geoform.register_terrain_source(source)` provides the starting
-  landscape (`geoform_plates`), and `geoform.register_climate_model(model)`
+  landscape (`geoform_plates`; without one, `geoform/fallback_terrain.lua`),
+  and `geoform.register_climate_model(model)`
   the climate (`geoform_climate`); one of each.
 - `geoform.world_setting(name, default)` reads a setting that is kept
   fixed per world.

@@ -486,7 +486,7 @@ def render(maps, meta, wconf, args):
     draw.line([(cx, cy - 8 * s), (cx, cy + 8 * s)], fill=(255, 255, 0), width=2)
 
     # Active volcanoes.
-    for v in meta.get("volcanoes", []):
+    for v in meta.get("volcanoes") or []:  # (null when the list is empty)
         if not v.get("active"):
             continue
         px, py = (v["x"] + 0.5) * s, (Y - v["y"] - 0.5) * s
