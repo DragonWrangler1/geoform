@@ -24,6 +24,11 @@ local REVEAL = 1      -- explored radius around the player, in fog cells
 local TEX = "geoform_worldmap.png"
 local PLATE_TEX = "geoform_worldmap_plates.png"
 local PLATE_CACHE = "worldmap_plates_v1.png"
+-- the landscape's history (timelapse.bin from pregeneration), all frames
+-- in one image, top to bottom
+local HIST_TEX = "geoform_worldmap_history.png"
+local HIST_CACHE = "worldmap_history_v1.png"
+local hist -- {frames, w, h} once the strip is ready
 -- cached image in the world's grid folder (renamed whenever the drawing
 -- changes, so existing worlds draw it again)
 local CACHE = "worldmap_v2.png"
@@ -142,6 +147,64 @@ end
 -- each other (red: converging, yellow: pulling apart, white: sliding
 -- past), and an arrow from the middle of each plate in the direction it
 -- moves. Nil if the grid has no plate map.
+-- The time-lapse strip: every frame of timelapse.bin drawn like the map
+-- (sea, lakes, land coloured by the final climate, hillshade), stacked top
+-- to bottom. Returns the PNG, and the frame count and size; nil without
+-- the file.
+local function render_history(maps)
+	local f = io.open(datapath .. "timelapse.bin", "rb")
+	if not f then return nil end
+	local raw = f:read("*a")
+	f:close()
+	local ok, data = pcall(core.decompress, raw, "zstd")
+	if not ok or not data then return nil end
+	local nl = data:find("\n", 1, true)
+	local info = nl and core.parse_json(data:sub(1, nl - 1))
+	if not info then return nil end
+	local W, H, NF, sea = info.w, info.h, info.frames, info.sea or 1
+	local heat = maps.heat and reader(maps.heat, 1, false)
+	local hum = maps.humidity and reader(maps.humidity, 1, false)
+	local parts, chunk = {}, {}
+	local base = nl
+	for fr = 0, NF - 1 do
+		local fb = base + fr * W * H * 3
+		local function hgt(qx, py)
+			qx = min(max(qx, 0), W - 1)
+			py = min(max(py, 0), H - 1)
+			local o = fb + (py * W + qx) * 3 + 1
+			local a, b = sbyte(data, o, o + 1)
+			local v = a * 256 + b
+			return v >= 32768 and v - 65536 or v
+		end
+		for py = H - 1, 0, -1 do -- north up: the last row is the largest z
+			local cz = min(floor((py + 0.5) * Z / H), Z - 1)
+			for qx = 0, W - 1 do
+				local cx = min(floor((qx + 0.5) * X / W), X - 1)
+				local i = cz * X + cx + 1
+				local h = hgt(qx, py)
+				local lake = sbyte(data, fb + (py * W + qx) * 3 + 3) == 1
+				local r, g, b
+				if lake then
+					r, g, b = 70, 130, 200
+				elseif h < sea then
+					local t = min((sea - h) / 120, 1)
+					r, g, b = mix(96, 22, t), mix(160, 64, t), mix(206, 128, t)
+				else
+					local ht = heat and heat(i) - 50 - max(h - sea - 20, 0) * 0.24 or 50
+					r, g, b = land_colour(ht, hum and hum(i) or 50, h - sea)
+					local s = ((hgt(qx + 1, py) - hgt(qx - 1, py)) + (hgt(qx, py - 1) - hgt(qx, py + 1))) * 0.006
+					s = 1 + max(min(s, 0.45), -0.45)
+					r, g, b = r * s, g * s, b * s
+				end
+				chunk[#chunk + 1] = schar(min(floor(r), 255), min(floor(g), 255), min(floor(b), 255), 255)
+			end
+			parts[#parts + 1] = table.concat(chunk)
+			chunk = {}
+		end
+	end
+	return core.encode_png(W, H * NF, table.concat(parts), 6), NF, W, H
+end
+
 local function render_plates(maps, meta)
 	if not maps.plate or type(meta.plates) ~= "table" then return nil end
 	local plate = reader(maps.plate, 1, false)
@@ -529,6 +592,7 @@ local function show_map(player)
 	view.u0, view.v0, view.wu, view.hv = u0, v0, wu, hv
 	local base = zoom == 1 and TEX
 		or ("[combine:%dx%d:%d,%d=%s"):format(pw, ph, -px0, -py0, TEX)
+	local history = view.history and hist
 	local fog = not full and fog_texture(name, u0, v0, wu, hv) or nil
 	local S0, size = 0.3, 11.4
 	-- map position of a world point, or nil outside the view
@@ -544,9 +608,20 @@ local function show_map(player)
 		"size[17.4,13]",
 		"bgcolor[#00000088;true]",
 		"box[0.2,0.2;11.6,11.6;#4a3b28]",
-		("image[%f,%f;%f,%f;%s]"):format(S0, S0, size, size, esc(base)),
 	}
-	if view.plates and plates_ready then
+	if history then
+		-- the whole map, at a step of its history or playing through it
+		if view.play then
+			fs[#fs + 1] = ("animated_image[%f,%f;%f,%f;hanim;%s;%d;%d;1]"):format(S0, S0, size, size,
+				HIST_TEX, hist.frames, 700)
+		else
+			fs[#fs + 1] = ("image[%f,%f;%f,%f;%s]"):format(S0, S0, size, size,
+				esc(("%s^[verticalframe:%d:%d"):format(HIST_TEX, hist.frames, view.hframe or 0)))
+		end
+	else
+		fs[#fs + 1] = ("image[%f,%f;%f,%f;%s]"):format(S0, S0, size, size, esc(base))
+	end
+	if view.plates and plates_ready and not history then
 		local ptex = zoom == 1 and PLATE_TEX
 			or ("[combine:%dx%d:%d,%d=%s"):format(pw, ph, -px0, -py0, PLATE_TEX)
 		fs[#fs + 1] = ("image[%f,%f;%f,%f;%s]"):format(S0, S0, size, size, esc(ptex))
@@ -607,8 +682,8 @@ local function show_map(player)
 		add("button[12.1,4.5;4.8,0.8;tp;Teleport there]")
 	end
 	add("label[12.1,5.8;Waypoints]")
-	add(("textlist[12.1,6.1;4.8,4.6;wplist;%s;%d]"):format(table.concat(items, ","), chosen[name] or 0))
-	add("button[12.1,10.9;4.8,0.8;delwp;Remove waypoint]")
+	add(("textlist[12.1,6.1;4.8,3.7;wplist;%s;%d]"):format(table.concat(items, ","), chosen[name] or 0))
+	add("button[12.1,10.0;4.8,0.8;delwp;Remove waypoint]")
 	add(("label[0.3,12.2;%s]"):format(esc(("Position %d, %d (height %d)"):format(pos.x, pos.z, pos.y))))
 	add(("label[0.3,12.7;%s]"):format(esc(("Zoom %dx: each click square is about %d nodes across"):format(
 		zoom, floor(wu * X * blocksize / PICK_N + 0.5)))))
@@ -621,6 +696,24 @@ local function show_map(player)
 			.. "pull apart (yellow) or slide past each other (white); arrows show how each plate moves")))
 	end
 	add("button_exit[10.7,11.95;1.1,0.8;close;Close]")
+	if hist then
+		add(("button[12.1,10.95;2.35,0.8;history;%s]"):format(view.history and "Back to map" or "History"))
+		add(("tooltip[history;%s]"):format(esc("How this landscape formed: mountains rising and rivers "
+			.. "carving it, from the starting landscape to the world as it is now")))
+		if view.history then
+			add(("button[14.55,10.95;2.35,0.8;play;%s]"):format(view.play and "Pause" or "Play"))
+			-- (over the map: the step shown, and a slider to choose it)
+			local k = view.hframe or 0
+			add("box[0.3,10.95;11.4,0.75;#00000099]")
+			add(("scrollbaroptions[min=0;max=%d;smallstep=1;largestep=1;thumbsize=1]"):format(hist.frames - 1))
+			add(("scrollbar[0.5,11.3;11.0,0.3;horizontal;hframe;%d]"):format(k))
+			local what = k == 0 and "the starting landscape"
+				or k == hist.frames - 1 and "the world as it is now"
+				or ("erosion step %d of %d"):format(k, hist.frames - 2)
+			add(("label[0.5,11.1;%s]"):format(esc(view.play and "Playing the history"
+				or ("History: " .. what))))
+		end
+	end
 	-- the planet, and where it is in the plate cycle
 	local S = geoform.settings
 	add(("label[12.1,12.2;%s]"):format(esc(("Planet %d, plate time %.3f"):format(S.planet or 0, S.planet_time or S.age or 0))))
@@ -700,6 +793,16 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 		view.cv = min(max(view.cv, hh), 1 - hh)
 	elseif fields.plates and view then
 		view.plates = not view.plates
+	elseif fields.history and view and hist then
+		view.history = not view.history
+		view.play = false
+	elseif fields.play and view and view.history then
+		view.play = not view.play
+	elseif fields.hframe and view and view.history then
+		local ev = core.explode_scrollbar_event(fields.hframe)
+		if ev.type ~= "CHG" then return true end
+		view.hframe = min(max(ev.value, 0), hist.frames - 1)
+		view.play = false
 	elseif fields.addwp and pick then
 		if #list >= MAX_WAYPOINTS then
 			core.chat_send_player(name, ("You can keep up to %d waypoints."):format(MAX_WAYPOINTS))
@@ -1038,6 +1141,25 @@ core.register_on_mods_loaded(function()
 		end
 	end
 	if plates_ready then core.dynamic_add_media({filename = PLATE_TEX, filepath = ppath}) end
+	-- the history strip (worlds made since the time-lapse was recorded)
+	local hpath = datapath .. HIST_CACHE
+	local hinfo = datapath .. HIST_CACHE .. ".json"
+	f = io.open(hinfo, "r")
+	if f then
+		hist = core.parse_json(f:read("*a"))
+		f:close()
+	else
+		local t0 = core.get_us_time()
+		local png, nf, w, h = render_history(maps)
+		if png then
+			core.safe_file_write(hpath, png)
+			hist = {frames = nf, w = w, h = h}
+			core.safe_file_write(hinfo, core.write_json(hist))
+			core.log("action", ("[geoform] World map history drawn (%d frames, %.1f s)")
+				:format(nf, (core.get_us_time() - t0) / 1e6))
+		end
+	end
+	if hist then core.dynamic_add_media({filename = HIST_TEX, filepath = hpath}) end
 end)
 
 local timer = 0

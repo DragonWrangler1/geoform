@@ -784,6 +784,13 @@ time, and where the world is in the plate cycle (a supercontinent
 rifting, continents drifting apart, at their furthest apart, oceans
 closing, or a new supercontinent forming).
 
+**History** shows how the landscape formed: the starting landscape, the
+map after each erosion step (mountains rising, rivers carving valleys,
+lakes filling and draining) and the world as it is now. Drag the slider
+to a step, or press **Play** to watch it. It is recorded when the grid
+is made (`timelapse.bin`, about 3 MB), so worlds made before it do not
+have it.
+
 Players with the `server` privilege also get **Planet seeds**: every seed
 of the world's planet, grouped by stage of the plate cycle, with this
 world's seed marked, in a box they can select and copy from. Handy for

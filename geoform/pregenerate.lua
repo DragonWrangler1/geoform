@@ -255,6 +255,34 @@ local function pregenerate()
 		end
 	end
 
+	-- Time-lapse of the landscape's history (geoform_worldmap plays it):
+	-- a small height map of the whole grid at the start, after every
+	-- erosion step and when the grid is done. Per frame and pixel: height
+	-- (2 bytes, big-endian, signed) and 1 byte, 1 where a lake stands.
+	local TL_W = 512
+	local TL_H = math.max(1, math.floor(TL_W * Y / X + 0.5))
+	local tl_frames = {}
+	local function tl_frame(lakes)
+		local px, k = {}, 0
+		for py = 0, TL_H - 1 do
+			local cy = math.min(math.floor((py + 0.5) * Y / TL_H), Y - 1)
+			for qx = 0, TL_W - 1 do
+				local cx = math.min(math.floor((qx + 0.5) * X / TL_W), X - 1)
+				local i = cy * X + cx + 1
+				local h = math.floor(dem[i] + 0.5)
+				if h < -32768 then h = -32768 elseif h > 32767 then h = 32767 end
+				if h < 0 then h = h + 65536 end
+				-- (lakes above sea level: during the erosion the open sea
+				-- has the sea level as its lake surface)
+				local l = lakes and lakes[i]
+				local lake = l and l > dem[i] + 0.5 and l > S.sea_level + 0.5 and 1 or 0
+				k = k + 1
+				px[k] = BYTE[math.floor(h / 256)] .. BYTE[h % 256] .. BYTE[lake]
+			end
+		end
+		tl_frames[#tl_frames + 1] = table.concat(px)
+	end
+	tl_frame(nil)
 	local dem0 = S.sediment > 0 and {} or nil
 	local sed_in, sed_laid = 0, 0
 	local niter = math.max(1, math.ceil(S.evol_time / S.evol_time_step))
@@ -287,6 +315,7 @@ local function pregenerate()
 			end
 			model:isostasy()
 		end
+		tl_frame(model.lakes)
 		log(("evolution step %d/%d (%.1f s)"):format(it, niter, (core.get_us_time() - t1) / 1e6))
 	end
 	if S.sediment > 0 then
@@ -497,6 +526,17 @@ local function pregenerate()
 			return c
 		end)(), 1, false),
 	}
+	tl_frame(model.lakes)
+	do
+		local dp = geoform.datapath
+		core.mkdir(dp)
+		core.safe_file_write(dp .. "timelapse.bin", core.compress(core.write_json({
+			w = TL_W, h = TL_H, frames = #tl_frames, sea = S.sea_level,
+			-- the erosion steps' times (the evolution runs from 0 to 1)
+			steps = niter,
+		}) .. "\n" .. table.concat(tl_frames), "zstd"))
+		tl_frames = nil
+	end
 	-- Grid maps from feature mods (geoform_crags: where the mountains are
 	-- young and glacier-carved).
 	collect()
