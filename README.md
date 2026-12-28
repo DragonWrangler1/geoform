@@ -339,6 +339,13 @@ Landforms away from plate boundaries:
 - **Old hill country:** other stable regions carry low, rounded hills in
   bands along an old grain, the stumps of mountain ranges that eroded long
   ago.
+- **River channels and meanders** (worlds made since; older worlds keep
+  their rivers as they were, `river_style` in `geoform.conf`): a river's
+  depth grows with its width, so large rivers are far wider than they
+  are deep (about 2 nodes for a stream, 8 for a river 30 wide, 16 for one
+  120 wide), with steep banks and a flat bed. On gentle ground, lowland
+  rivers swing in meanders across their flat valley floors; in hills and
+  mountains they keep to their valleys.
 - **Dry washes and slot canyons:** where the climate model makes the land
   dry, small streams carry no water. Their channels still exist, because
   storms cut them. In patches of uplands they are flash-flood slot

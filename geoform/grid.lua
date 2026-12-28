@@ -406,6 +406,14 @@ end
 ----------------------------------------------------------------------------
 
 local riverbed_slope = S.riverbed_slope * blocksize
+local RIVER_STYLE = S.river_style or 1
+-- (river_style 2) depth at the middle of a river of half-width hw nodes:
+-- about 2 nodes for a stream, 8 for a river 30 wide, 16 for one 120 wide
+-- (scaled by riverbed_slope, 0.4 by default)
+local BED_SCALE = 3 * S.riverbed_slope
+local function bed_depth(hw)
+	return BED_SCALE * hw ^ 0.65
+end
 local OCEAN_FLOOR = S.sea_level - 60
 
 local function interp(v00, v01, v11, v10, xf, zf)
@@ -560,7 +568,21 @@ local function heightmaps(minp, maxp, th, lh, gh, rh, rwh, cdh, wuh)
 					end
 				end
 				if imax > 0 and dmax > 0 then
-					terrain = min(max(lake, sea) - floor(1 + dmax * riverbed_slope), terrain)
+					local depth
+					if RIVER_STYLE >= 2 then
+						-- depth grows with the width (wide rivers are far
+						-- wider than deep); steep banks, then a flat bed
+						local hw = imax == 1 and r_west or imax == 2 and r_north
+							or imax == 3 and 1 - r_east or imax == 4 and 1 - r_south
+							or imax == 5 and c_NW or imax == 6 and 1 - c_NE
+							or imax == 7 and 2 - c_SE or 1 - c_SW
+						local u = hw > 0 and min(dmax / hw, 1) or 1
+						local b = 1 - min(u / 0.45, 1)
+						depth = floor(1 + bed_depth(hw * blocksize) * (1 - b * b))
+					else
+						depth = floor(1 + dmax * riverbed_slope)
+					end
+					terrain = min(max(lake, sea) - depth, terrain)
 				end
 				th[i], lh[i], gh[i] = terrain, lake, poly.geo
 			else
@@ -840,6 +862,76 @@ local function shape_volcano(v, x0, z0, nx, nz, H, WS, GEO, LAVA, RD, sea, dry)
 end
 
 -- Terrain, lake levels, geology and river distance before volcano detail.
+-- Meanders (river_style 2): on gentle ground the map is warped sideways
+-- a second time, more strongly and at a shorter wavelength than the
+-- general distortion, so lowland rivers swing in loops across their flat
+-- valley floors (the flat ground around them moves with them, unseen).
+-- The strength follows the slope of the grid around the column: none in
+-- hills and mountains. Per column of the area: MWX, MWZ (nodes).
+local MEANDER = 20 -- largest sideways shift, nodes
+local MWX, MWZ = {}, {}
+local meander_maps = {}
+local MFL = {} -- per grid cell of the area (and a margin): flatness 0..1
+local function meander_warp(x0, z0, nx, nz, key)
+	local mm = meander_maps[key]
+	if not mm then
+		local size = {x = nx, y = nz, z = 1}
+		local np = {offset = 0, scale = 1, spread = {x = 110, y = 110, z = 110},
+			octaves = 2, persistence = 0.4, lacunarity = 2, flags = "eased"}
+		np.seed = 4417
+		local a = ValueNoiseMap(np, size)
+		np.seed = 4418
+		mm = {a, ValueNoiseMap(np, size)}
+		meander_maps[key] = mm
+	end
+	local p0 = {x = x0, y = z0}
+	mm[1]:get_2d_map_flat(p0, MWX)
+	mm[2]:get_2d_map_flat(p0, MWZ)
+	-- flatness of the grid cells around the area: 1 where the largest
+	-- height step to a neighbouring cell is under 1 node per 30, 0 from 4
+	local ox, oz = map_offset.x, map_offset.z
+	local cx0 = floor((x0 + ox) / blocksize) - 1
+	local cz0 = floor((z0 + oz) / blocksize) - 1
+	local cx1 = floor((x0 + nx - 1 + ox) / blocksize) + 2
+	local cz1 = floor((z0 + nz - 1 + oz) / blocksize) + 2
+	local cw = cx1 - cx0 + 1
+	local k = 0
+	for cz = cz0, cz1 do
+		for cx = cx0, cx1 do
+			k = k + 1
+			local f = 0
+			if cx >= 1 and cz >= 1 and cx < X - 1 and cz < Z - 1 then
+				local i = cz * X + cx + 1
+				local h = dem[i]
+				local d = max(abs(h - dem[i - 1]), abs(h - dem[i + 1]), abs(h - dem[i - X]),
+					abs(h - dem[i + X]))
+				f = 1 - smoothstep(1, 4, d)
+				-- (rivers in the sea or a lake do not meander)
+				if h < S.sea_level or lakes[i] > h then f = 0 end
+			end
+			MFL[k] = f
+		end
+	end
+	local j = 0
+	for z = z0, z0 + nz - 1 do
+		local gz = (z + oz) / blocksize - 0.5 - cz0
+		local iz = floor(gz)
+		local fz = gz - iz
+		for x = x0, x0 + nx - 1 do
+			j = j + 1
+			local gx = (x + ox) / blocksize - 0.5 - cx0
+			local ix = floor(gx)
+			local fx = gx - ix
+			local b = iz * cw + ix + 1
+			local f0 = MFL[b] + (MFL[b + 1] - MFL[b]) * fx
+			local f1 = MFL[b + cw] + (MFL[b + cw + 1] - MFL[b + cw]) * fx
+			local a = (f0 + (f1 - f0) * fz) * MEANDER
+			MWX[j], MWZ[j] = MWX[j] * a, MWZ[j] * a
+		end
+	end
+	return true
+end
+
 local function base_columns(x0, z0, nx, nz, H, WS, GEO, RD, RW, CD)
 	local n = nx * nz
 	if DISTORT > 0 then
@@ -861,12 +953,14 @@ local function base_columns(x0, z0, nx, nz, H, WS, GEO, RD, RW, CD)
 		local p0 = {x = x0, y = z0}
 		wm[1]:get_2d_map_flat(p0, wbx)
 		wm[2]:get_2d_map_flat(p0, wbz)
+		local meander = RIVER_STYLE >= 2 and meander_warp(x0, z0, nx, nz, key)
 		local xmin, xmax, zmin, zmax = 1e9, -1e9, 1e9, -1e9
 		local i = 0
 		for z = z0, z0 + nz - 1 do
 			for x = x0, x0 + nx - 1 do
 				i = i + 1
 				local xv, zv = x + wbx[i] * DISTORT, z + wbz[i] * DISTORT
+				if meander then xv, zv = xv + MWX[i], zv + MWZ[i] end
 				wbx[i], wbz[i] = xv, zv
 				if xv < xmin then xmin = xv end
 				if xv > xmax then xmax = xv end

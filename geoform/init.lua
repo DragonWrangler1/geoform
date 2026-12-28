@@ -152,13 +152,25 @@ do
 	-- How this world reads its seed, fixed when it is made: worlds that
 	-- were started before (with a grid or a planet on record) keep the
 	-- old, wrapping scheme.
+	local f = io.open(datapath .. "meta.json", "r")
+	if f then f:close() end
+	local started = f or wconf:get("planet")
 	local scheme = tonumber(wconf:get("seed_scheme"))
 	if not scheme then
-		local f = io.open(datapath .. "meta.json", "r")
-		if f then f:close() end
-		scheme = (f or wconf:get("planet")) and 1 or 2
+		scheme = started and 1 or 2
 		wconf:set("seed_scheme", tostring(scheme))
 	end
+	-- How rivers are drawn into the map, fixed when the world is made, so
+	-- new chunks match the old ones: 1, a bed that deepens steadily from
+	-- the banks; 2, depth growing with the river's width, steep banks and
+	-- a flat bed, and meanders on lowland rivers. Worlds started before
+	-- keep 1.
+	local rs = tonumber(wconf:get("river_style"))
+	if not rs then
+		rs = started and 1 or 2
+		wconf:set("river_style", tostring(rs))
+	end
+	S.river_style = rs
 	-- each window of replayed history is a new planet (the window is
 	-- history.lua's: 12000 seeds, rounded up to whole cycles)
 	local cy = (S.cycle_length or 0) / 1000

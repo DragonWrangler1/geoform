@@ -120,6 +120,8 @@ geoform_evol_time_step (Evolution time step) float 1 0.1 10
 # Catchment area (nodes²) where a stream starts. Lower = more tributaries.
 geoform_min_catchment (Minimal catchment area) float 1200 100 1000000
 geoform_river_widening_power (River widening power) float 0.5 0.0 1.0
+# How deep rivers are for their width (the default gives about 8 nodes in
+# the middle of a river 30 wide).
 geoform_riverbed_slope (Riverbed slope) float 0.4 0.0 2.0
 # Horizontal noise distortion, in grid cells.
 geoform_distort (Distortion) float 0.45 0.0 2.0
