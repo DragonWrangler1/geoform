@@ -182,6 +182,16 @@ do
 		wconf:set("distort_spread", tostring(ds))
 	end
 	S.distort_spread = ds
+	-- How the horizontal warps combine, fixed when the world is made: 1,
+	-- added together (they can fold the terrain where they are steep); 2,
+	-- applied one after the other, which never folds it (grid.lua).
+	-- Worlds started before keep 1.
+	local wst = tonumber(wconf:get("warp_style"))
+	if not wst then
+		wst = started and 1 or 2
+		wconf:set("warp_style", tostring(wst))
+	end
+	S.warp_style = wst
 	-- each window of replayed history is a new planet (the window is
 	-- history.lua's: 12000 seeds, rounded up to whole cycles)
 	local cy = (S.cycle_length or 0) / 1000

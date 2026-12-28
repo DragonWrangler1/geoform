@@ -937,6 +937,127 @@ local function meander_warp(x0, z0, nx, nz, key)
 	return true
 end
 
+-- Warp style 2 (worlds made since): the distortion, a wiggle on all
+-- ground and the lowland meanders are applied one after the other, each
+-- moving the positions the one before left, its noise read at those
+-- positions. A warp that never shifts a column past its neighbour cannot
+-- make the positions it is given cross, so the chain never folds the
+-- terrain (draws it twice or mirrored), however far it moves it in all.
+-- Each warp is kept below that limit by its strength for its spread.
+local WARP = {
+	style = S.warp_style or 1,
+	distort = 1.6,           -- distortion strength (x DISTORT), 2 octaves
+	wiggle = 15, wiggle_spread = 80, -- nodes, on all ground
+	meander = 20, meander_spread = 110, -- nodes, on flat ground
+}
+local warp_chain
+do
+	local maps, B1, B2 = {}, {}, {}
+	-- One warp: PX, PZ (the positions of the area's nx * nz columns) moved
+	-- in place by amp(x, z) nodes times the noise at x, z. margin: the
+	-- furthest any position can be from its column.
+	local function layer(PX, PZ, x0, z0, nx, nz, margin, seed, spread, oct, pers, amp)
+		local w, h = nx + 2 * margin + 2, nz + 2 * margin + 2
+		local key = seed * 100000000 + w * 10000 + h
+		local m = maps[key]
+		if not m then
+			local np = {offset = 0, scale = 1, spread = {x = spread, y = spread, z = spread},
+				octaves = oct, persistence = pers, lacunarity = 2, flags = "eased", seed = seed}
+			local size = {x = w, y = h, z = 1}
+			local a = ValueNoiseMap(np, size)
+			np.seed = seed + 1
+			m = {a, ValueNoiseMap(np, size)}
+			maps[key] = m
+		end
+		local bx, bz = x0 - margin - 1, z0 - margin - 1
+		local p0 = {x = bx, y = bz}
+		m[1]:get_2d_map_flat(p0, B1)
+		m[2]:get_2d_map_flat(p0, B2)
+		for j = 1, nx * nz do
+			local px, pz = PX[j], PZ[j]
+			local u, v = px - bx, pz - bz
+			local iu, iv = floor(u), floor(v)
+			if iu < 0 then iu = 0 elseif iu > w - 2 then iu = w - 2 end
+			if iv < 0 then iv = 0 elseif iv > h - 2 then iv = h - 2 end
+			local fu, fv = min(max(u - iu, 0), 1), min(max(v - iv, 0), 1)
+			local k = iv * w + iu + 1
+			local a0 = B1[k] + (B1[k + 1] - B1[k]) * fu
+			local a1 = B1[k + w] + (B1[k + w + 1] - B1[k + w]) * fu
+			local b0 = B2[k] + (B2[k + 1] - B2[k]) * fu
+			local b1 = B2[k + w] + (B2[k + w + 1] - B2[k + w]) * fu
+			local a = amp(px, pz)
+			PX[j] = px + (a0 + (a1 - a0) * fv) * a
+			PZ[j] = pz + (b0 + (b1 - b0) * fv) * a
+		end
+	end
+	-- flatness of the grid cells around the area, 1 where the steepest
+	-- step to a neighbouring cell is under 1 node per 30, 0 from 4 per 30
+	-- (a slope, the same at any block size); no meanders in the sea or
+	-- in lakes
+	local FL, fl_cx0, fl_cz0, fl_cw = {}, 0, 0, 0
+	local slope_k = 30 / blocksize
+	local function flatness(x0, z0, nx, nz, margin)
+		local ox, oz = map_offset.x, map_offset.z
+		fl_cx0 = floor((x0 - margin + ox) / blocksize) - 1
+		fl_cz0 = floor((z0 - margin + oz) / blocksize) - 1
+		local cx1 = floor((x0 + nx + margin + ox) / blocksize) + 2
+		local cz1 = floor((z0 + nz + margin + oz) / blocksize) + 2
+		fl_cw = cx1 - fl_cx0 + 1
+		local k = 0
+		for cz = fl_cz0, cz1 do
+			for cx = fl_cx0, cx1 do
+				k = k + 1
+				local f = 0
+				if cx >= 1 and cz >= 1 and cx < X - 1 and cz < Z - 1 then
+					local i = cz * X + cx + 1
+					local hh = dem[i]
+					local d = max(abs(hh - dem[i - 1]), abs(hh - dem[i + 1]), abs(hh - dem[i - X]),
+						abs(hh - dem[i + X]))
+					f = 1 - smoothstep(1, 4, d * slope_k)
+					if hh < S.sea_level or lakes[i] > hh then f = 0 end
+				end
+				FL[k] = f
+			end
+		end
+	end
+	local function flat_at(x, z)
+		local gx = (x + map_offset.x) / blocksize - 0.5 - fl_cx0
+		local gz = (z + map_offset.z) / blocksize - 0.5 - fl_cz0
+		local ix, iz = floor(gx), floor(gz)
+		local fx, fz = gx - ix, gz - iz
+		local b = iz * fl_cw + ix + 1
+		local f0 = FL[b] + (FL[b + 1] - FL[b]) * fx
+		local f1 = FL[b + fl_cw] + (FL[b + fl_cw + 1] - FL[b + fl_cw]) * fx
+		return f0 + (f1 - f0) * fz
+	end
+	local dist_amp, wig_amp
+	local function d_amp() return dist_amp end
+	local function w_amp() return wig_amp end
+	local function m_amp(x, z) return WARP.meander * flat_at(x, z) end
+	-- (most a 2-octave noise can reach, persistence 0.35 or 0.4)
+	local NMAX = 1.4
+	function warp_chain(PX, PZ, x0, z0, nx, nz)
+		local j = 0
+		for z = z0, z0 + nz - 1 do
+			for x = x0, x0 + nx - 1 do
+				j = j + 1
+				PX[j], PZ[j] = x, z
+			end
+		end
+		dist_amp = DISTORT * WARP.distort
+		wig_amp = WARP.wiggle
+		local sp = S.distort_spread or 3.2 * blocksize
+		layer(PX, PZ, x0, z0, nx, nz, 0, 1789, sp, 2, 0.35, d_amp)
+		local margin = math.ceil(dist_amp * NMAX) + 1
+		layer(PX, PZ, x0, z0, nx, nz, margin, 1795, WARP.wiggle_spread, 2, 0.4, w_amp)
+		margin = margin + math.ceil(wig_amp * NMAX) + 1
+		if RIVER_STYLE >= 2 then
+			flatness(x0, z0, nx, nz, margin)
+			layer(PX, PZ, x0, z0, nx, nz, margin, 4417, WARP.meander_spread, 2, 0.4, m_amp)
+		end
+	end
+end
+
 local function base_columns(x0, z0, nx, nz, H, WS, GEO, RD, RW, CD, LK)
 	local n = nx * nz
 	if DISTORT > 0 then
@@ -944,6 +1065,17 @@ local function base_columns(x0, z0, nx, nz, H, WS, GEO, RD, RW, CD, LK)
 		-- straight polygon edges. Sample the heightmap on the integer
 		-- bounding box of the distorted positions, interpolate.
 		local key = nx * 65536 + nz
+		local xmin, xmax, zmin, zmax = 1e9, -1e9, 1e9, -1e9
+		if WARP.style >= 2 then
+			warp_chain(wbx, wbz, x0, z0, nx, nz)
+			for i = 1, n do
+				local xv, zv = wbx[i], wbz[i]
+				if xv < xmin then xmin = xv end
+				if xv > xmax then xmax = xv end
+				if zv < zmin then zmin = zv end
+				if zv > zmax then zmax = zv end
+			end
+		else
 		local wm = warp_maps[key]
 		if not wm then
 			local size = {x = nx, y = nz, z = 1}
@@ -960,7 +1092,6 @@ local function base_columns(x0, z0, nx, nz, H, WS, GEO, RD, RW, CD, LK)
 		wm[1]:get_2d_map_flat(p0, wbx)
 		wm[2]:get_2d_map_flat(p0, wbz)
 		local meander = RIVER_STYLE >= 2 and meander_warp(x0, z0, nx, nz, key)
-		local xmin, xmax, zmin, zmax = 1e9, -1e9, 1e9, -1e9
 		local i = 0
 		for z = z0, z0 + nz - 1 do
 			for x = x0, x0 + nx - 1 do
@@ -973,6 +1104,7 @@ local function base_columns(x0, z0, nx, nz, H, WS, GEO, RD, RW, CD, LK)
 				if zv < zmin then zmin = zv end
 				if zv > zmax then zmax = zv end
 			end
+		end
 		end
 		local pmin = {x = floor(xmin), z = floor(zmin)}
 		local pmax = {x = floor(xmax) + 1, z = floor(zmax) + 1}
