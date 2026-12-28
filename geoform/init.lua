@@ -413,6 +413,14 @@ core.register_chatcommand("geoform_biomes", {
 --              it, lower for harder rock), terrain (the terrain source's
 --              fields), dem (the starting heights), settings, conf, log,
 --              seed (32-bit), X, Y, model.
+--   erosion    at every step of the erosion, once the rivers are routed and
+--              before they cut down (ground a step lowers is carried off
+--              as sediment with what they erode; keep model.lakes at
+--              least at the ground). ctx: model (dem, and this step's
+--              dirs, rivers and lakes), it, niter (the step and their
+--              number), dt, erodibility, settings, conf, log, seed, X, Y.
+--              The return value is ignored: the rivers are routed again
+--              at the next step.
 --   landscape  after the canyons, on the finished landscape. ctx: model
 --              (the eroded grid), geo, heat (sea-level biome heat per cell,
 --              may be nil), settings (geoform.settings), chill (altitude

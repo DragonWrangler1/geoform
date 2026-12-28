@@ -6,15 +6,21 @@
 -- downstream; where a loop's neck closes the loop is cut off and left as
 -- an oxbow lake. Plain Lua, no engine calls.
 --
--- migrate(line, o) -> line, oxbows
+-- migrate(line, o, st) -> line, oxbows, sinuosity, st
 --   line: {x = {...}, z = {...}, u = {...}}: points from upstream to
 --     downstream; u is the position along the original reach (0..1),
 --     carried along so levels and widths can be read from it. The first
 --     and last points stay fixed.
---   o: W (channel width, nodes); steps; seed; free(x, z, u): whether the
---     channel may move to x, z (valley floor, away from other rivers).
---   oxbows: list of {x = {...}, z = {...}, u = number} (the cut-off loops;
---     u where the cut was made).
+--   o: W (channel width, nodes); steps (this call's); rate; seed;
+--     sinuosity (where it stops); free(x, z, u): whether the channel may
+--     move to x, z (valley floor, away from other rivers); sweep(x, z, u)
+--     (optional): called for the channel's points every few steps, for
+--     the ground it sweeps over.
+--   st: the state an earlier call returned for this reach, to go on from
+--     there (its line, the cut-off loops, the step count; with smooth set,
+--     the line is smoothed first); nil to start from line.
+--   oxbows: list of {x = {...}, z = {...}, u = number} (the cut-off loops
+--     clear of the channel; u where the cut was made).
 
 local floor, max, min, abs, sqrt, sin, cos, exp =
 	math.floor, math.max, math.min, math.abs, math.sqrt, math.sin, math.cos, math.exp
@@ -166,39 +172,53 @@ local function round_corners(L, rounds)
 	return L
 end
 
-return function(line, o)
+return function(line, o, st)
 	local W = o.W
 	local ds = max(2, 0.5 * W)
 	local free = o.free
-	local L = resample(round_corners({x = line.x, z = line.z, u = line.u}, 3), ds)
-	smooth(L, 10, free)
-	L = resample(L, ds)
-	-- a seeded start: small sideways waves (about 6 to 14 widths long)
-	do
-		local n = #L.x
-		local s = 0
-		local ph = {}
-		for k = 1, 3 do ph[k] = hrand(o.seed, k) * 6.2832 end
-		local wl = {W * (9 + 5 * hrand(o.seed, 7)), W * (5 + 3 * hrand(o.seed, 8)), W * (17 + 6 * hrand(o.seed, 9))}
-		local ox, oz = {}, {}
-		for i = 1, n do
-			local a = 0
-			if i > 1 then
-				local dx, dz = L.x[i] - L.x[i - 1], L.z[i] - L.z[i - 1]
-				s = s + sqrt(dx * dx + dz * dz)
+	local L
+	if st then
+		-- (the width may have changed since: the spacing follows it)
+		L = resample(st.L, ds)
+		-- (a course spliced from pieces: its joins smoothed)
+		if st.smooth then
+			smooth(L, 10, free)
+			L = resample(L, ds)
+			st.smooth = nil
+		end
+	else
+		st = {it = 0, oxbows = {}}
+		L = resample(round_corners({x = line.x, z = line.z, u = line.u}, 3), ds)
+		smooth(L, 10, free)
+		L = resample(L, ds)
+		-- a seeded start: small sideways waves (about 6 to 14 widths long)
+		do
+			local n = #L.x
+			local s = 0
+			local ph = {}
+			for k = 1, 3 do ph[k] = hrand(o.seed, k) * 6.2832 end
+			local wl = {W * (9 + 5 * hrand(o.seed, 7)), W * (5 + 3 * hrand(o.seed, 8)), W * (17 + 6 * hrand(o.seed, 9))}
+			local ox, oz = {}, {}
+			for i = 1, n do
+				local a = 0
+				if i > 1 then
+					local dx, dz = L.x[i] - L.x[i - 1], L.z[i] - L.z[i - 1]
+					s = s + sqrt(dx * dx + dz * dz)
+				end
+				for k = 1, 3 do a = a + sin(s / wl[k] * 6.2832 + ph[k]) * (k == 1 and 0.25 or 0.12) end
+				-- (tapered at the ends, which stay where they are)
+				local tl = min(i - 1, n - i) * ds / (2 * W)
+				a = a * W * min(1, tl)
+				local i0, i1 = max(i - 1, 1), min(i + 1, n)
+				local tx, tz = L.x[i1] - L.x[i0], L.z[i1] - L.z[i0]
+				local tl2 = sqrt(tx * tx + tz * tz) + 1e-9
+				ox[i], oz[i] = L.x[i] - tz / tl2 * a, L.z[i] + tx / tl2 * a
 			end
-			for k = 1, 3 do a = a + sin(s / wl[k] * 6.2832 + ph[k]) * (k == 1 and 0.25 or 0.12) end
-			-- (tapered at the ends, which stay where they are)
-			local tl = min(i - 1, n - i) * ds / (2 * W)
-			a = a * W * min(1, tl)
-			local i0, i1 = max(i - 1, 1), min(i + 1, n)
-			local tx, tz = L.x[i1] - L.x[i0], L.z[i1] - L.z[i0]
-			local tl2 = sqrt(tx * tx + tz * tz) + 1e-9
-			ox[i], oz[i] = L.x[i] - tz / tl2 * a, L.z[i] + tx / tl2 * a
+			for i = 2, n - 1 do
+				if not free or free(ox[i], oz[i], L.u[i]) then L.x[i], L.z[i] = ox[i], oz[i] end
+			end
 		end
-		for i = 2, n - 1 do
-			if not free or free(ox[i], oz[i], L.u[i]) then L.x[i], L.z[i] = ox[i], oz[i] end
-		end
+		st.L0 = length(L)
 	end
 	-- bank erodibility: smooth value noise on a lattice of 6 widths,
 	-- 0.35 to 1.65, fixed in place (so a reach is irregular, not a train of
@@ -225,7 +245,7 @@ return function(line, o)
 		local b = l01 + (l11 - l01) * fx
 		return 0.35 + 1.3 * (a + (b - a) * fz)
 	end
-	local oxbows = {}
+	local oxbows = st.oxbows
 	local decay = exp(-ds / (o.decay or 2.5) / W) -- upstream influence over ~2.5 widths
 	local step = o.rate or 0.035 -- largest move per step, in widths
 	-- (the step counts below are for a rate of 0.035)
@@ -235,10 +255,13 @@ return function(line, o)
 	local C, A, MX, MZ = {}, {}, {}, {}
 	local spare -- (resample's spare line)
 	local CH = {k = {}, head = {}, nxt = {}} -- (the cutoff grid)
-	local L0 = length(L)
+	local L0 = st.L0
 	local target = o.sinuosity or 1.8
-	local lastlen
-	for it = 1, o.steps do
+	local lastlen = st.lastlen
+	local sweep = o.sweep
+	for _ = 1, st.done and 0 or o.steps do
+		local it = st.it + 1
+		st.it = it
 		local x, z = L.x, L.z
 		local n = #x
 		if n < 5 then break end
@@ -295,15 +318,20 @@ return function(line, o)
 			if cut then spare = nil end
 			L, spare = resample(L, ds, spare), L
 			local len = length(L)
-			if len >= target * L0 then break end
+			if len >= target * L0 then st.done = true; break end
 			-- (the valley or other rivers hold it: no longer growing)
 			-- (the bends start slowly: only checked from step 1200)
 			if it % STALL == 0 and it >= STALL0 then
-				if lastlen and len < lastlen * 1.003 then break end
+				if lastlen and len < lastlen * 1.003 then st.done = true; break end
 				lastlen = len
 			end
 		end
+		if sweep and it % 8 == 0 then
+			local px, pz, pu = L.x, L.z, L.u
+			for i = 1, #px do sweep(px[i], pz[i], pu[i]) end
+		end
 	end
+	st.L, st.lastlen = L, lastlen
 	-- oxbows the channel later swept over are dropped where it runs: each
 	-- is split into the pieces that stay clear of it (a width and a half)
 	local hash, cs = {}, 2 * W
@@ -345,5 +373,5 @@ return function(line, o)
 		-- (a piece shorter than three widths is not worth a lake)
 		if #ob.x * ds >= 3 * W then out[#out + 1] = ob end
 	end
-	return L, out, length(L) / L0
+	return L, out, length(L) / L0, st
 end

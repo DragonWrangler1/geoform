@@ -196,8 +196,8 @@ local function pregenerate()
 	-- rock in cratons, old mountain belts and lava fields, softer in
 	-- sedimentary basins and rifts). Uniform without crust steps.
 	local features = {}
+	local erod = {}
 	do
-		local erod = {}
 		for i = 1, N do erod[i] = 1 end
 		geoform.run_pregen_steps("crust", {erodibility = erod, terrain = tec, dem = dem,
 			settings = S, conf = CONF, log = log, seed = seed32, X = X, Y = Y, model = model}, features)
@@ -327,6 +327,9 @@ local function pregenerate()
 			-- difference, carried down and laid down by model:deposit)
 			for i = 1, N do dem0[i] = dem[i] end
 		end
+		-- (feature mods' erosion, e.g. geoform_meanders' lateral erosion)
+		geoform.run_pregen_steps("erosion", {model = model, it = it, niter = niter, dt = dt,
+			erodibility = erod, settings = S, conf = CONF, log = log, seed = seed32, X = X, Y = Y}, features)
 		model:erode(dt)
 		if S.sediment > 0 then
 			-- (the slope a load needs is per cell)
