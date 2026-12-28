@@ -1695,11 +1695,26 @@ local function contain_water(nx, nz, H, WS, sea, RD)
 				if not WET[k] then local h = INL[k] and H[k] or max(H[k], sea); if h < m then m = h end end
 				k = j + nx
 				if not WET[k] then local h = INL[k] and H[k] or max(H[k], sea); if h < m then m = h end end
-				-- Streams: one node of freeboard. Where a stream steps down,
-				-- flowing water lands on the water below and spreads one node
-				-- above it; the banks must hold that too.
+				-- Streams: one node of freeboard where the stream steps
+				-- (a wet neighbour at another level): flowing water spreads
+				-- one node above the water at the top of a step and where
+				-- it lands, and the banks must hold that too. Level water
+				-- may stand flush with its banks (lowering it there would
+				-- leave a one-node step at the edge, with water flowing
+				-- over it).
 				-- (only where a bank is near: not out in a lake)
-				if RD[j] < 2 and m < 1e9 then m = m - 1 end
+				if RD[j] < 2 and m < 1e9 and m <= l then
+					local step = false
+					k = j - 1
+					if WET[k] and floor(WS[k]) ~= l then step = true end
+					k = j + 1
+					if WET[k] and floor(WS[k]) ~= l then step = true end
+					k = j - nx
+					if WET[k] and floor(WS[k]) ~= l then step = true end
+					k = j + nx
+					if WET[k] and floor(WS[k]) ~= l then step = true end
+					if step then m = m - 1 end
+				end
 				if m < l then CAPL[j] = m end
 			end
 		end
