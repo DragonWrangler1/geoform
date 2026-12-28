@@ -593,7 +593,12 @@ local function heightmaps(minp, maxp, th, lh, gh, rh, rwh, cdh, wuh)
 					terrain = min(max(lake, sea) - depth, terrain)
 				end
 				th[i], lh[i], gh[i] = terrain, lake, poly.geo
+				-- (a river column only about at the lake's own level: one
+				-- standing well above a lower lake corner is a stream,
+				-- levelled with the other half of its river, which the
+				-- polygon beyond draws)
 				lkh[i] = pl > poly.dem[lake_id] + 0.5 and lake >= floor(pl)
+					and (imax == 0 or lake <= floor(pl) + 2)
 			else
 				th[i], lh[i], gh[i] = OCEAN_FLOOR, OCEAN_FLOOR, 0
 				lkh[i] = false
