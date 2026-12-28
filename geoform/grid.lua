@@ -423,6 +423,9 @@ local function interp(v00, v01, v11, v10, xf, zf)
 end
 
 local polys = {}
+-- per sample of the last heightmaps call: true where the water is a lake
+-- of the grid (not a river at its own level)
+local lkh = {}
 local df = {}
 -- Fills terrain/lake/geo arrays for integer area minp..maxp (2D, x fastest).
 -- rh (optional): distance in nodes to the nearest river bank (0 in rivers).
@@ -585,8 +588,10 @@ local function heightmaps(minp, maxp, th, lh, gh, rh, rwh, cdh, wuh)
 					terrain = min(max(lake, sea) - depth, terrain)
 				end
 				th[i], lh[i], gh[i] = terrain, lake, poly.geo
+				lkh[i] = pl > poly.dem[lake_id] + 0.5 and lake >= floor(pl)
 			else
 				th[i], lh[i], gh[i] = OCEAN_FLOOR, OCEAN_FLOOR, 0
+				lkh[i] = false
 				if rh then rh[i] = 1e9; rwh[i] = 0; cdh[i] = 0; wuh[i] = -1 end
 			end
 			i = i + 1
@@ -932,7 +937,7 @@ local function meander_warp(x0, z0, nx, nz, key)
 	return true
 end
 
-local function base_columns(x0, z0, nx, nz, H, WS, GEO, RD, RW, CD)
+local function base_columns(x0, z0, nx, nz, H, WS, GEO, RD, RW, CD, LK)
 	local n = nx * nz
 	if DISTORT > 0 then
 		-- Horizontal distortion (2D; mapgen_rivers used 3D): breaks up the
@@ -997,9 +1002,11 @@ local function base_columns(x0, z0, nx, nz, H, WS, GEO, RD, RW, CD)
 				if rb < hv then hv = rb end
 				WS[j] = lh[rbi]
 				if CD then CD[j] = cdh[rbi] end
+				if LK then LK[j] = lkh[rbi] end
 			else
 				if CD then CD[j] = 0 end
 				WS[j] = min(lh[i0], lh[i1], lh[i2], lh[i3])
+				if LK then LK[j] = lkh[i0] and lkh[i1] and lkh[i2] and lkh[i3] end
 			end
 			H[j] = floor(hv + 0.5)
 			GEO[j] = gh[i0]
@@ -1018,6 +1025,7 @@ local function base_columns(x0, z0, nx, nz, H, WS, GEO, RD, RW, CD)
 		for j = 1, n do
 			H[j], WS[j], GEO[j], RD[j], RW[j] = th[j], lh[j], gh[j], rh[j], rwh[j]
 			if CD then CD[j] = cdh[j]; EWU[j] = wuh[j] end
+			if LK then LK[j] = lkh[j] end
 		end
 	end
 end
@@ -1153,8 +1161,9 @@ local SN, SD, SHT, SHU, SL, SL2 = {}, {}, {}, {}, {}, {}
 -- confluence where a tributary's level lies across the main channel, a
 -- bump left by rounding) is let out by lowering the water that blocks it,
 -- never by raising anything (so nothing can spill). Ways out: lakes, the
--- sea and the edge of the work area.
+-- sea (and channels through lakes) and the edge of the work area.
 local DSL, DFL, DLV, DBK = {}, {}, {}, {}
+local ELK = {} -- per work-area column: true where the water is a lake of the grid
 local function drain_streams(nx, nz, H, WS, RD, sea)
 	local n = nx * nz
 	local INF = 1e9
@@ -1166,7 +1175,7 @@ local function drain_streams(nx, nz, H, WS, RD, sea)
 				DLV[j] = l
 				local x, z = (j - 1) % nx, floor((j - 1) / nx)
 				local edge = x == 0 or z == 0 or x == nx - 1 or z == nz - 1
-				if edge or RD[j] > 1.5 or (l <= sea and not INL[j]) then
+				if edge or RD[j] > 1.5 or ELK[j] or (l <= sea and not INL[j]) then
 					DFL[j] = l -- a way out
 				else
 					DFL[j] = INF; ns = ns + 1; DSL[ns] = j
@@ -1422,10 +1431,11 @@ local function dry_streams(x0, z0, nx, nz, H, WS, RD, RW, sea, GEO)
 	G.climate(x0, z0, nx, nz, SHT, SHU)
 	-- noise value above which a reach is a canyon (value noise ~ N(0, 0.4))
 	local cut = 0.5 - SLOT_SHARE
-	-- Lakes (water outside a channel), widened by 5 nodes: streams running
+	-- Lakes (water outside a channel, or a channel through a lake of the
+	-- grid), widened by 5 nodes: streams running
 	-- through or into them keep their water and are not cut.
 	local n = nx * nz
-	for j = 1, n do SL[j] = RD[j] > 1.5 and WS[j] > H[j] end
+	for j = 1, n do SL[j] = (RD[j] > 1.5 or ELK[j]) and WS[j] > H[j] end
 	for _ = 1, 5 do
 		for j = 1, n do SL2[j] = SL[j] end
 		for z = 1, nz - 2 do
@@ -1907,7 +1917,10 @@ local function relax_streams(ex0, ez0, nx, nz, H, WS, RD, CD, sea)
 	local n = nx * nz
 	for j = 1, n do
 		local wet = floor(WS[j]) > H[j]
-		LKM[j] = wet and RD[j] > 1.5
+		-- lake water: away from the river channels, or a channel's stretch
+		-- through a lake of the grid (its level is the lake's, so it is
+		-- never lowered to meet the river below the lake)
+		LKM[j] = wet and (RD[j] > 1.5 or ELK[j])
 		if wet then LV[j] = floor(WS[j])
 		elseif H[j] < sea and not INL[j] then LV[j] = sea
 		else LV[j] = false end
@@ -2226,7 +2239,7 @@ function G.generate_columns(x0, z0, nx, nz, H, WS, MM, nowater)
 	local ex0, ez0, enx, enz = x0 - M, z0 - M, nx + 2 * M, nz + 2 * M
 	local en = enx * enz
 	local sea = S.sea_level
-	base_columns(ex0, ez0, enx, enz, EH, EWS, EGEO, ERD, ERW, ECD)
+	base_columns(ex0, ez0, enx, enz, EH, EWS, EGEO, ERD, ERW, ECD, ELK)
 	for j = 1, enx * enz do INL[j] = band(EGEO[j], 128) ~= 0 end
 	-- (geoform_mesas)
 	stream_passes("base", ex0, ez0, enx, enz, sea, nil)
