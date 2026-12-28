@@ -169,6 +169,22 @@ local function pregenerate()
 	model.dem = dem
 	model:define_isostasy(ref)
 
+	-- How easily the ground erodes, per cell (geoform_geology: harder
+	-- rock in cratons, old mountain belts and lava fields, softer in
+	-- sedimentary basins and rifts). Uniform without crust steps.
+	local features = {}
+	do
+		local erod = {}
+		for i = 1, N do erod[i] = 1 end
+		geoform.run_pregen_steps("crust", {erodibility = erod, terrain = tec, dem = dem,
+			settings = S, conf = CONF, log = log, seed = seed32, X = X, Y = Y, model = model}, features)
+		if #features > 0 then
+			local K = {}
+			for i = 1, N do K[i] = S.erosion_K * erod[i] end
+			model.params.K = K
+		end
+	end
+
 	-- Climate (geoform_climate): rainfall weights river flow (and so
 	-- erosion) at every step. Without a climate model the rain is even and
 	-- the biomes follow the game's heat/humidity noise.
@@ -455,7 +471,6 @@ local function pregenerate()
 	-- glaciers, fjords and terminal moraines, flag 64 in geo), then
 	-- geoform_wetlands (deltas). The rivers are then re-routed only where
 	-- the ground changed (model:reflow), drawing no random numbers.
-	local features = {}
 	collect()
 	geoform.run_pregen_steps("landscape", {model = model, geo = tec.geo, heat = heat0,
 		settings = S, chill = chill, conf = CONF, log = log, seed = seed32, X = X, Y = Y,

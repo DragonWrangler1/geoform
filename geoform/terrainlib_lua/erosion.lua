@@ -19,6 +19,8 @@ local function erode(model, time)
 	local m = model.params.m
 	local X, Y = dem.X, dem.Y
 	local scalars = type(K) == "number" and type(m) == "number"
+	-- geoform: K per node with a single m
+	local k_only = type(K) == "table" and type(m) == "number"
 
 	local erosion_time
 	if model.params.variable_erosion then
@@ -33,6 +35,11 @@ local function erode(model, time)
 			local etime = 1 / (K*rivers[i]^m) -- Inverse of erosion speed (Ex); time needed for the erosion wave to move through the river section.
 			erosion_time[i] = etime
 			lakes[i] = mmax(lakes[i], dem[i], sea_level) -- Use lake/sea surface if higher than ground level, because rivers can not erode below.
+		end
+	elseif k_only then
+		for i=1, X*Y do
+			erosion_time[i] = 1 / (K[i]*rivers[i]^m)
+			lakes[i] = mmax(lakes[i], dem[i], sea_level)
 		end
 	else
 		for i=1, X*Y do

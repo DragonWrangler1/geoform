@@ -429,6 +429,12 @@ Bedrock and ores (`geoform_geology`):
   water or cave air. The game's own scattered ores of those kinds are
   thinned to `scattered_ore_share` (a quarter by default), so a little ore
   is found anywhere but the rich ground is where the veins are.
+- Rock hardness (`rock_hardness`, grid): the erosion wears soft ground
+  faster than hard. Sedimentary basins and rifts are soft, cratons, old
+  mountain belts and lava fields hard, and narrow bands of harder rock run
+  through the mountain belts and cratons, where rivers cut gorges and
+  fall over them. So basins open into broad lowlands while hard ground
+  keeps its relief. 0 turns it off; set before the world is first started.
 - Only rocks and ores the game has are used, so it works with Minetest
   Game, Mineclonia and others. It costs no measurable mapgen time.
 

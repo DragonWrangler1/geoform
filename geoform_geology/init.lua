@@ -56,6 +56,69 @@ geoform.register_pregen_step("rock_provinces", "maps", function(ctx)
 		:format(count[0], count[1], count[2], count[3], count[4], count[5], count[6]))
 end, 10)
 
+-- Rock hardness: how easily rivers wear the ground down, from the same
+-- crust classes as the rock provinces, on the starting landscape. Cratons
+-- (granite and gneiss), old mountain belts and lava fields are hard,
+-- sedimentary basins and rifts soft. Narrow bands of harder rock (dikes,
+-- resistant beds) run through the mountain belts and cratons: rivers cut
+-- gorges through them and fall over them, and they stand out as ridges.
+local hardness = geoform.world_setting("rock_hardness", 1.0)
+if hardness > 0 then
+	geoform.register_pregen_step("rock_hardness", "crust", function(ctx)
+		local S = ctx.settings
+		local band = bit.band
+		local RS = S.relief_scale * S.vscale
+		local tec, dem, erod = ctx.terrain, ctx.dem, ctx.erodibility
+		local tgeo, cont = tec.geo, tec.cont
+		local active, intra, old, relict = tec.active, tec.intra, tec.old, tec.relict
+		local relict_m, plain = tec.relict_m, tec.plain
+		local sea = S.sea_level
+		local X, Y = ctx.X, ctx.Y
+		local C = 1 / S.blocksize -- grid cells per node
+		local ribs = ValueNoiseMap({offset = 0, scale = 1, seed = ctx.seed % 65536 + 6271,
+			spread = {x = 1400 * C, y = 1400 * C, z = 1400 * C}, octaves = 3,
+			persistence = 0.5, lacunarity = 2, flags = "eased"},
+			{x = X, y = Y, z = 1}):get_2d_map_flat({x = 0, y = 0})
+		local sum, nland = 0, 0
+		for i = 1, X * Y do
+			local g = tgeo[i]
+			local young = (active[i] + 0.5 * intra[i]) / RS
+			local worn = (old[i] + relict[i]) / RS
+			local k = 1
+			local banded = 0
+			if cont[i] <= 0.5 and dem[i] < sea then
+				k = 1 -- sea floor
+			elseif band(g, 4) ~= 0 then
+				k = 1.3 -- rift: broken rock and young sediment
+			elseif band(g, 1) ~= 0 then
+				k = 0.6 -- lava fields
+			elseif young > 50 then
+				-- young mountain belt: folded beds of all kinds
+				k = 0.9
+				banded = smoothstep(50, 250, young)
+			elseif worn > 30 or relict_m[i] > 0.4 then
+				k = 0.7 -- old mountain belt: metamorphic rock
+				banded = 1
+			elseif band(g, 128) ~= 0 or plain[i] > 0.25 or dem[i] - sea < 40 * S.vscale then
+				k = 1.5 -- sedimentary basin
+			else
+				k = 0.75 -- craton: granite and gneiss
+				banded = 0.6
+			end
+			if banded > 0 then
+				-- (ridged noise: narrow bands where it crosses zero)
+				local r = 1 - math.abs(ribs[i]) * 6
+				if r > 0 then k = k * (1 - 0.6 * banded * r) end
+			end
+			-- (scaled toward 1 by the setting)
+			k = 1 + (k - 1) * hardness
+			erod[i] = erod[i] * k
+			if dem[i] >= sea then sum, nland = sum + k, nland + 1 end
+		end
+		ctx.log(("rock hardness: mean erodibility on land %.2f"):format(sum / math.max(nland, 1)))
+	end)
+end
+
 -- Ore follows the rock provinces: the game's own scattered
 -- ores of the kinds the province veins place (coal and the metals) are
 -- thinned to scattered_ore_share, so a few are found anywhere but the

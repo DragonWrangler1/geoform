@@ -5,3 +5,10 @@
 # worn-down belts. 1 keeps all of them. Set before the world is first
 # started.
 geoform_scattered_ore_share (Share of the game's scattered ores kept) float 0.25 0 1
+
+# How much the rock decides how fast the ground erodes: soft sedimentary
+# basins and rifts wear down into broad lowlands, while cratons, old
+# mountain belts, lava fields and bands of harder rock keep their relief
+# (gorges and waterfalls where rivers cross the bands). 0 = all rock alike.
+# Set before the world is first started.
+geoform_rock_hardness (Rock hardness) float 1 0 2

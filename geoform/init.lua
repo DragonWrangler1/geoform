@@ -368,6 +368,11 @@ core.register_chatcommand("geoform_biomes", {
 -- Steps of a stage run by `order` (default 0), then in registration order;
 -- a mod may register several steps under one name.
 -- Stages:
+--   crust      before the erosion, on the starting landscape. ctx:
+--              erodibility (per cell, 1 to start with: a step multiplies
+--              it, lower for harder rock), terrain (the terrain source's
+--              fields), dem (the starting heights), settings, conf, log,
+--              seed (32-bit), X, Y, model.
 --   landscape  after the canyons, on the finished landscape. ctx: model
 --              (the eroded grid), geo, heat (sea-level biome heat per cell,
 --              may be nil), settings (geoform.settings), chill (altitude
