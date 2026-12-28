@@ -947,7 +947,8 @@ local function base_columns(x0, z0, nx, nz, H, WS, GEO, RD, RW, CD, LK)
 		local wm = warp_maps[key]
 		if not wm then
 			local size = {x = nx, y = nz, z = 1}
-			local np = {offset = 0, scale = 1, spread = {x = 64, y = 64, z = 64},
+			local sp = S.distort_spread or 64
+			local np = {offset = 0, scale = 1, spread = {x = sp, y = sp, z = sp},
 				octaves = 3, persistence = 0.5, lacunarity = 2, flags = "eased"}
 			np.seed = 1789
 			local a = ValueNoiseMap(np, size)

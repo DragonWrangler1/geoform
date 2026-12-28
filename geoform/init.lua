@@ -171,6 +171,17 @@ do
 		wconf:set("river_style", tostring(rs))
 	end
 	S.river_style = rs
+	-- Spread of the horizontal distortion, in nodes, fixed when the world
+	-- is made: 3.2 cells, so the distortion has the same shape at any
+	-- block size and never shifts a column past its neighbour (which
+	-- draws terrain twice or mirrored: rivers looping or entering from
+	-- the side). Worlds started before keep 64 nodes.
+	local ds = tonumber(wconf:get("distort_spread"))
+	if not ds then
+		ds = started and 64 or 3.2 * S.blocksize
+		wconf:set("distort_spread", tostring(ds))
+	end
+	S.distort_spread = ds
 	-- each window of replayed history is a new planet (the window is
 	-- history.lua's: 12000 seeds, rounded up to whole cycles)
 	local cy = (S.cycle_length or 0) / 1000
