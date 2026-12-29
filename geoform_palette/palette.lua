@@ -74,6 +74,8 @@ function P.register(sea)
 			fill = "default:desert_sandstone", df = 2, shore = "sand", sea = "kelp"},
 		{"aspen_parkland", 54, 40, top = "default:dirt_with_grass", fill = "default:dirt",
 			df = 3, shore = "dunes", sea = "kelp"},
+		{"aspen_forest", 47, 60, top = "default:dirt_with_grass", fill = "default:dirt",
+			df = 3, bed = "default:gravel", shore = "gravel", sea = "kelp"},
 		{"temperate_desert", 70, 12, top = "default:silver_sand", fill = "default:silver_sand",
 			df = 2, shore = "sand", sea = "kelp"},
 		{"dry_steppe", 62, 35, top = "default:dry_dirt_with_dry_grass", fill = "default:dry_dirt",
@@ -266,8 +268,15 @@ function P.register(sea)
 	for _, list in pairs(GS) do
 		table.sort(list, function(a, b) return a.n < b.n end)
 	end
+	-- extra.shared: every variant uses the same noise (seed unchanged), so
+	-- the variants share their stands rather than each having its own.
 	local function grove(kind, on, bl, np, extra)
 		local list = GS[kind] or {}
+		local shared = extra and extra.shared
+		if shared then
+			extra = table.copy(extra)
+			extra.shared = nil
+		end
 		for i, e in ipairs(list) do
 			local def = {
 				deco_type = "schematic", place_on = on, sidelen = 16, biomes = biomes(bl),
@@ -278,7 +287,8 @@ function P.register(sea)
 				def.fill_ratio = np / #list
 			else
 				local q = table.copy(np)
-				q.offset, q.scale, q.seed = q.offset / #list, q.scale / #list, q.seed + i
+				q.offset, q.scale = q.offset / #list, q.scale / #list
+				if not shared then q.seed = q.seed + i end
 				def.noise_params = q
 			end
 			for k, v in pairs(extra or {}) do def[k] = v end
@@ -344,6 +354,15 @@ function P.register(sea)
 	grove("aspen_tall", {GRASS}, {"aspen_parkland"}, noise(-0.008, 0.03, 60, 28, 3, 0.6))
 	grove("birch_clump", {GRASS}, {"aspen_parkland"}, noise(-0.003, 0.01, 60, 29, 3, 0.6))
 	grove("aspen_young", {GRASS}, {"aspen_parkland"}, noise(-0.004, 0.012, 60, 28, 3, 0.6))
+	-- aspen forest: dense stands, each one clone (one noise, sharp-edged),
+	-- with young suckers spreading out from their edges into flowery
+	-- meadows, and the odd spruce coming up through them
+	local STANDS = {shared = true, sidelen = 8}
+	grove("aspen_tall", {GRASS}, {"aspen_forest"}, noise(-0.004, 0.08, 40, 7120, 3, 0.55), STANDS)
+	grove("aspen_young", {GRASS}, {"aspen_forest"}, noise(0.002, 0.024, 40, 7120, 3, 0.55),
+		STANDS)
+	grove("pine_spruce", {GRASS}, {"aspen_forest"}, noise(0.0, 0.003, 250, 7121, 3, 0.66))
+	log("aspen_log", GRASS, {"aspen_forest"}, 0.0008)
 	-- acacia
 	grove("acacia_umbrella", {DRY}, {"savanna"}, noise(0.0008, 0.0024, 250, 2, 3, 0.66))
 	grove("acacia_wide", {DRY}, {"savanna"}, noise(0.0003, 0.001, 250, 13, 3, 0.66))
@@ -392,10 +411,54 @@ function P.register(sea)
 			"dry_steppe", "cold_steppe", "thorn_scrub", "rock_desert"}),
 		decoration = "default:dry_shrub", param2 = 4})
 
+	-- Wildflowers of the aspen forest (flowers.lua), before the grass so they
+	-- get their spots: lupine fills the meadows between the stands (the
+	-- stands' noise, turned over), columbine grows in their shade, fireweed
+	-- in drifts anywhere.
+	local AF = biomes({"aspen_forest"})
+	if exists("geoform:lupine") then
+		simple({place_on = {GRASS}, sidelen = 4, noise_params = noise(-0.04, -0.25, 40, 7120,
+			3, 0.55), biomes = AF, decoration = "geoform:lupine"})
+		simple({place_on = {GRASS}, sidelen = 4, noise_params = noise(-0.05, 0.12, 12, 7122,
+			2, 0.5), biomes = biomes({"aspen_parkland", "prairie"}), decoration = "geoform:lupine"})
+	end
+	if exists("geoform:columbine") then
+		simple({place_on = {GRASS}, sidelen = 4, noise_params = noise(-0.03, 0.10, 40, 7120,
+			3, 0.55), biomes = AF, decoration = "geoform:columbine"})
+	end
+	if exists("geoform:fireweed") then
+		simple({place_on = {GRASS, LITTER}, sidelen = 4, noise_params = noise(-0.08, 0.24, 14,
+			7123, 2, 0.5), biomes = AF, decoration = "geoform:fireweed"})
+		simple({place_on = {GRASS, LITTER}, sidelen = 4, noise_params = noise(-0.06, 0.14, 14,
+			7123, 2, 0.5), biomes = biomes({"boreal_forest", "mixed_forest"}),
+			decoration = "geoform:fireweed"})
+	end
+	-- Mushrooms: aspen boletes under the aspens, chanterelles in clusters on
+	-- forest floors, shaggy ink caps in grass.
+	if exists("geoform:mushroom_bolete") then
+		simple({place_on = {GRASS}, sidelen = 4, noise_params = noise(-0.006, 0.02, 40, 7120,
+			3, 0.55), biomes = AF, decoration = "geoform:mushroom_bolete"})
+		simple({place_on = {GRASS, LITTER}, noise_params = noise(0, 0.003, 250, 7124),
+			biomes = biomes({"aspen_parkland", "mixed_forest", "boreal_forest"}),
+			decoration = "geoform:mushroom_bolete"})
+	end
+	if exists("geoform:mushroom_chanterelle") then
+		simple({place_on = {GRASS, LITTER}, sidelen = 4, noise_params = noise(-0.02, 0.045, 10,
+			7125, 2, 0.5), biomes = biomes({"aspen_forest", "mixed_forest", "deciduous_forest",
+			"coniferous_forest", "boreal_forest"}), decoration = "geoform:mushroom_chanterelle"})
+	end
+	if exists("geoform:mushroom_shaggy") then
+		simple({place_on = {GRASS}, sidelen = 4, noise_params = noise(-0.01, 0.025, 16, 7126,
+			2, 0.5), biomes = biomes({"aspen_forest", "aspen_parkland", "prairie",
+			"deciduous_forest"}), decoration = "geoform:mushroom_shaggy"})
+	end
+	-- (leaf litter is laid under each aspen by the mapgen script, mapgen.lua)
+
 	-- Grass, ferns and plants
 	for len = 1, 5 do
 		simple({place_on = {GRASS}, noise_params = noise(0.2 - 0.03 * len, 0.1, 200, 329),
-			biomes = biomes({"prairie", "aspen_parkland"}), decoration = "default:grass_" .. len})
+			biomes = biomes({"prairie", "aspen_parkland", "aspen_forest"}),
+			decoration = "default:grass_" .. len})
 		simple({place_on = {GRASS}, noise_params = noise(0.03 - 0.01 * len, 0.03, 200, 329),
 			biomes = biomes({"deciduous_forest", "mixed_forest", "tropical_dry_forest"}),
 			decoration = "default:grass_" .. len})
@@ -465,10 +528,12 @@ function P.register(sea)
 			{"rose", {"prairie", "deciduous_forest", "shrubland"}},
 			{"tulip", {"prairie", "deciduous_forest", "mixed_forest", "aspen_parkland"}},
 			{"dandelion_yellow", {"prairie", "deciduous_forest", "mixed_forest", "aspen_parkland"}},
-			{"dandelion_white", {"prairie", "mixed_forest", "boreal_forest", "aspen_parkland"}},
+			{"dandelion_white", {"prairie", "mixed_forest", "boreal_forest", "aspen_parkland",
+				"aspen_forest"}},
 			{"chrysanthemum_green", {"prairie", "deciduous_forest"}},
-			{"geranium", {"prairie", "shrubland", "tropical_dry_forest"}},
-			{"viola", {"prairie", "deciduous_forest", "mixed_forest", "shrubland", "aspen_parkland"}},
+			{"geranium", {"prairie", "shrubland", "tropical_dry_forest", "aspen_forest"}},
+			{"viola", {"prairie", "deciduous_forest", "mixed_forest", "shrubland", "aspen_parkland",
+				"aspen_forest"}},
 			{"tulip_black", {"deciduous_forest", "tropical_dry_forest"}},
 		}
 		for i, f in ipairs(flowers) do
@@ -484,7 +549,7 @@ function P.register(sea)
 						"boreal_forest", "rainforest", "temperate_rainforest"}),
 					decoration = "flowers:" .. m})
 				simple({place_on = {GRASS}, noise_params = noise(0, 0.006, 250, 2 + i),
-					biomes = biomes({"deciduous_forest", "mixed_forest"}),
+					biomes = biomes({"deciduous_forest", "mixed_forest", "aspen_forest"}),
 					decoration = "flowers:" .. m})
 			end
 		end
@@ -503,7 +568,8 @@ function P.register(sea)
 	end
 	if core.get_modpath("butterflies") and exists("butterflies:butterfly_white") then
 		simple({place_on = {GRASS}, place_offset_y = 2, sidelen = 80, fill_ratio = 0.005,
-			biomes = biomes({"prairie", "deciduous_forest", "shrubland", "aspen_parkland"}),
+			biomes = biomes({"prairie", "deciduous_forest", "shrubland", "aspen_parkland",
+				"aspen_forest"}),
 			decoration = {"butterflies:butterfly_white", "butterflies:butterfly_red",
 				"butterflies:butterfly_violet"},
 			spawn_by = "group:flower", num_spawn_by = 1})

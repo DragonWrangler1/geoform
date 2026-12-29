@@ -55,8 +55,12 @@ end
 -- palette's decorations are final. Each tree schematic with leaves that
 -- turn is registered again once per colour (in Geoform's fixed variants);
 -- the mapgen script picks one.
+-- Aspens grow in clones, many trunks from one root, and a clone turns
+-- together and to one colour. Their decorations (the palette's aspen
+-- schematics) are listed with the number of colours, so the mapgen can
+-- pick a colour per clone and a shape per tree.
 core.register_on_mods_loaded(function()
-	local autumn = {}
+	local autumn, clonal = {}, {}
 	if geoform.palette_applied then
 		local variants = register_leaves()
 		for key, def in pairs(core.registered_decorations) do
@@ -77,11 +81,15 @@ core.register_on_mods_loaded(function()
 						end
 					end
 					autumn[tostring(key)] = list
+					if type(def.schematic) == "string" and def.schematic:find("[/\\]aspen_[^/\\]*$") then
+						clonal[tostring(key)] = #variants[base]
+					end
 				end
 			end
 		end
 	end
 	core.ipc_set("geoform_autumn:schematics", autumn)
+	core.ipc_set("geoform_autumn:clonal", clonal)
 end)
 
 core.register_mapgen_script(modpath .. "/mapgen.lua")

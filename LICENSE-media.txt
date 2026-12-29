@@ -31,6 +31,14 @@ DragonWrangler1 (CC BY-SA 3.0), new work:
   geoform_palette/textures/geoform_jungleleaves.png
   geoform_palette/textures/geoform_jungleleaves_simple.png
   geoform_palette/textures/geoform_grass_palette.png
+  geoform_palette/textures/geoform_lupine.png
+  geoform_palette/textures/geoform_fireweed.png
+  geoform_palette/textures/geoform_columbine.png
+  geoform_palette/textures/geoform_mushroom_bolete.png
+  geoform_palette/textures/geoform_mushroom_chanterelle.png
+  geoform_palette/textures/geoform_mushroom_shaggy.png
+  geoform_palette/textures/geoform_leaf_litter.png
+  geoform_palette/textures/geoform_leaf_litter_palette.png
   geoform_palette/schematics/*.mts
     -- built by geoform_palette/trees.lua
   geoform_waterfalls/sounds/geoform_waterfall.ogg

@@ -700,6 +700,7 @@ plants.
 | Taiga | snowy taiga, boreal forest | snow-laden spruce; spruce, Scots pine and birch on litter, ferns |
 | Temperate desert | temperate desert, rock desert | silver sand, dry shrubs; bare sandstone with drifts of sand and gravel |
 | Parkland | aspen parkland | grassland with groves of aspen and birch, flowers |
+| Aspen forest | aspen forest | dense aspen stands, each one clone, ringed by young suckers, with lupine meadows between them; leaf litter, columbine, aspen boletes and chanterelles in their shade; fireweed, shaggy ink caps and the odd spruce |
 | Steppe | dry steppe, prairie | dry grass and bare dirt; tall grass, flowers, old lone apple trees |
 | Shrubland | shrubland | bushes, acacia bushes, dry grass |
 | Temperate forest and rainforest | deciduous, mixed and coniferous forest, temperate rainforest | apple and aspen; aspen, birch, spruce and Scots pine; spruce and ferns, from warm to cool and wet; dense old-growth spruce, a fern floor, mossy stones and fallen logs |
@@ -729,6 +730,10 @@ and dry grass blend where their biomes meet. With `geoform_autumn`, cool
 country turns: the colder it is, the more of the broadleaf trees show
 autumn colours, one colour per tree (aspen and birch gold or amber,
 apple trees orange, red or amber), from none at heat 62 to all at 42.
+Aspens grow in clones, and a clone (about 36 nodes across) turns
+together and to one colour; clones differ in when they turn, so they do
+it over a wider range, from none at heat 66 to all at 36, leaving green
+clones among the gold.
 Towards the treeline (heat after the drop with altitude) the full-sized
 trees thin out between heat 40 and 30, and low, wind-sheared krummholz
 spruce takes over in the band from 24 to 40. With `geoform_snow`, snow
@@ -775,7 +780,17 @@ The palette replaces the game's biomes and the decorations tied to them.
 Decorations of other mods stay, and flowers, mushrooms, water lilies,
 butterflies, fireflies and wild cotton come back in the palette's biomes
 when their mods are loaded. It is not used when a mod adds biomes of its
-own (Ethereal), and it only changes chunks generated after it is enabled.
+own (Ethereal), and it only changes chunks generated after it is enabled. It
+adds three wildflowers of its own, lupine, fireweed and columbine (nodes
+`geoform:lupine`, `geoform:fireweed`, `geoform:columbine`), plain flowers
+like the game's: they spread, make violet, magenta and blue dye and go in
+flower pots. Three mushrooms join the game's two: aspen boletes, chanterelles
+and shaggy ink caps (`geoform:mushroom_bolete`, `geoform:mushroom_chanterelle`,
+`geoform:mushroom_shaggy`), all edible. Fallen leaves (`geoform:leaf_litter`)
+lie in a ring around the foot of every aspen, in the colour of its own
+crown (green, gold or amber, from a 16-colour palette), thick near the
+trunk and browning and thinning towards the edge; where rings meet, the
+nearest tree's colour wins.
 
 ## Waterfall mist and sound
 
