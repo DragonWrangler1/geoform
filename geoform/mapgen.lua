@@ -917,6 +917,17 @@ local K = {
 	FEAT = FEAT, COLF = COLF, slot_undercut = slot_undercut, slot_open = slot_open,
 	c_sand = c_sand, TINT = TINT, TID = TID, near_water = near_water, DW = DW,
 	HEATC = HEATC, tree_choice = tree_choice,
+	-- Tree wood (group tree): tree schematics force it into place, roots
+	-- two rows into the ground included, so it can reach into a
+	-- neighbouring chunk. The terrain fill leaves it where it finds it, so
+	-- roots crossing a chunk edge are there whichever chunk is made first.
+	WOOD = (function()
+		local w = {}
+		for name, def in pairs(core.registered_nodes) do
+			if def.groups and (def.groups.tree or 0) > 0 then w[core.get_content_id(name)] = true end
+		end
+		return w
+	end)(),
 	surface_passes = geoform.mapgen.surface_passes, sctx = {},
 	column_passes = geoform.mapgen.column_passes,
 	cctx = {H = H, WS = WS, GEO = GEO, bd = BD, nowater = NOWATER, sea = SEA},
@@ -1207,6 +1218,7 @@ local function generate(vm, minp, maxp)
 	if K.tinting then K.near_water(sx, sz, bx, bz) end
 
 	-- 4. Terrain fill.
+	local WOOD = K.WOOD
 	local ci = 0
 	local nadd = 0
 	for z = minp.z, maxp.z do
@@ -1431,7 +1443,7 @@ local function generate(vm, minp, maxp)
 								if y == top then CARVED[ci] = true end
 							end
 						end
-						data[vi] = node
+						if not WOOD[data[vi]] then data[vi] = node end
 					elseif y >= slo and y <= shi then
 						data[vi] = pal[(y + poff) % plen + 1] -- rim leaning over a slot
 					elseif wsolid then
@@ -1506,7 +1518,12 @@ local function generate(vm, minp, maxp)
 						if c.liquid then base_y = wl > top and wl or nil end
 						if base_y and base_y >= c.ymin and base_y <= c.ymax then
 							local vbase = colbase + (base_y - ey) * ystride
-							if c.place_on[data[vbase]] then
+							-- (a root reaching in from a neighbouring chunk's
+							-- tree counts as the ground it grows in, so it is
+							-- the same whether that tree is there yet or not)
+							local ground = data[vbase]
+							if WOOD[ground] and not c.liquid then ground = B_top[BIO[ci]] end
+							if c.place_on[ground] then
 								local prob
 								if c.np then
 									-- Like the engine: one noise sample per
@@ -1547,7 +1564,14 @@ local function generate(vm, minp, maxp)
 								end
 								if prob > 0 and rnd(x, z, di) < prob then
 									local ok = true
-									if c.spawn_by then
+									-- spawn_by looks at the eight columns around;
+									-- at the chunk edge some belong to a chunk
+									-- that may not be made yet, so the answer
+									-- would depend on the order: not placed there
+									if c.spawn_by and (x == minp.x or x == maxp.x
+											or z == minp.z or z == maxp.z) then
+										ok = false
+									elseif c.spawn_by then
 										local cnt, sb = 0, c.spawn_by
 										local v1 = vbase + ystride
 										local v2 = v1 + c.check_offset * ystride
